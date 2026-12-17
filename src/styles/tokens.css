@@ -1,0 +1,355 @@
+/*
+ * Design tokens: the one place colours, radii, shadows and motion are defined.
+ *
+ * Two layers:
+ *   1. Palette: raw colours, named for what they look like (paper, ink, clay).
+ *      Plain CSS variables, NOT in @theme, so Tailwind makes no classes for
+ *      them: a component can't write `bg-clay-600`.
+ *   2. Semantic tokens: named for what a colour is FOR (background, primary,
+ *      border). Each theme points them at different palette colours. These
+ *      are the only colours components use.
+ *
+ * Themes: light is the default. Dark applies when <html data-theme="dark">.
+ * ThemeProvider (src/features/theme) sets that attribute before the page
+ * paints, from the visitor's choice or their system setting.
+ *
+ * Names follow shadcn/ui (background, card, primary, muted, ring...), so its
+ * components work unchanged. Our additions: `body` (paragraph text, between
+ * foreground and muted-foreground) and `brand` (the clay accent).
+ * Every text/background pair is checked for WCAG AA by `tokens.test.ts`.
+ */
+
+:root {
+  /* Light palette: warm paper and ink, one clay accent. */
+  --paper-50: #fffdf9;
+  --paper-100: #f6f1e9;
+  --paper-200: #e8e1d6;
+  --paper-300: #e3dacd;
+  --paper-400: #ddd2c3;
+  --ink-400: #93877a;
+  --ink-900: #1c1712;
+  --ink-700: #4f463d;
+  --ink-600: #6b6157;
+  --clay-50: #fff8f2;
+  --clay-100: #f1e2d6;
+  --clay-600: #a4461e;
+  --clay-800: #6e2f14;
+  --red-700: #9b1c1c;
+
+  /* Dark palette: warm night, not pure black, so photos don't glare. */
+  --night-950: #17130f;
+  --night-900: #211c17;
+  --night-850: #2a241e;
+  --night-800: #3a322a;
+  --night-700: #4a4036;
+  --sand-100: #f3ece2;
+  --sand-300: #cfc4b6;
+  --sand-500: #a89c8e;
+  --sand-700: #7b6f61;
+  --clay-200: #f2c2a8;
+  --clay-400: #e58a5e;
+  --clay-950: #3a2418;
+  --red-300: #f28b82;
+}
+
+/* Semantic tokens, light theme. */
+:root {
+  color-scheme: light;
+  --background: var(--paper-100);
+  --foreground: var(--ink-900);
+  --body: var(--ink-700);
+  --card: var(--paper-50);
+  --card-foreground: var(--ink-900);
+  --popover: var(--paper-50);
+  --popover-foreground: var(--ink-900);
+  --primary: var(--ink-900);
+  --primary-foreground: var(--paper-100);
+  --secondary: var(--paper-200);
+  --secondary-foreground: var(--ink-900);
+  --muted: var(--paper-200);
+  --muted-foreground: var(--ink-600);
+  --accent: var(--paper-200);
+  --accent-foreground: var(--ink-900);
+  --brand: var(--clay-600);
+  --brand-foreground: var(--clay-50);
+  --brand-soft: var(--clay-100);
+  --brand-soft-foreground: var(--clay-800);
+  --destructive: var(--red-700);
+  --destructive-foreground: var(--clay-50);
+  --border: var(--paper-300);
+  /* Field borders need 3:1 against what they sit on (WCAG 1.4.11), unlike
+     `border`, which only divides things. */
+  --input: var(--ink-400);
+  --ring: var(--clay-600);
+  /* The dimmed layer behind dialogs and sheets: ink at 45%. */
+  --scrim: #1c171273;
+}
+
+/* Semantic tokens, dark theme. */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --background: var(--night-950);
+  --foreground: var(--sand-100);
+  --body: var(--sand-300);
+  --card: var(--night-900);
+  --card-foreground: var(--sand-100);
+  --popover: var(--night-850);
+  --popover-foreground: var(--sand-100);
+  --primary: var(--sand-100);
+  --primary-foreground: var(--night-950);
+  --secondary: var(--night-850);
+  --secondary-foreground: var(--sand-100);
+  --muted: var(--night-850);
+  --muted-foreground: var(--sand-500);
+  --accent: var(--night-850);
+  --accent-foreground: var(--sand-100);
+  --brand: var(--clay-400);
+  --brand-foreground: var(--ink-900);
+  --brand-soft: var(--clay-950);
+  --brand-soft-foreground: var(--clay-200);
+  --destructive: var(--red-300);
+  --destructive-foreground: var(--ink-900);
+  --border: var(--night-800);
+  --input: var(--sand-700);
+  --ring: var(--clay-400);
+  /* Darker, so the dialog still stands out from a dark page: black at 60%. */
+  --scrim: #00000099;
+}
+
+/* `dark:` classes follow the data-theme attribute, not the OS setting. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/*
+ * Expose the semantic tokens to Tailwind. `inline` makes each class use the
+ * variable directly (bg-background → background: var(--background)), so a
+ * theme switch is just new variable values: no extra CSS per theme.
+ * `--color-*: initial` removes Tailwind's default palette, so `bg-orange-500`
+ * and friends don't exist here at all.
+ */
+@theme inline {
+  --color-*: initial;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-body: var(--body);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-soft-foreground: var(--brand-soft-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-scrim: var(--scrim);
+}
+
+/* Typefaces. The variables are set on <html> by next/font (src/styles/fonts.ts). */
+@theme inline {
+  --font-*: initial;
+  --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-instrument-serif), ui-serif, Georgia, serif;
+}
+
+/*
+ * Type scale. Interface sizes (Geist) are small and close together, because
+ * phone screens are narrow; display sizes (Instrument Serif) jump further,
+ * for names and prices. Inputs use `text-md` (16px): smaller makes iPhones
+ * zoom the page when the field is tapped.
+ */
+@theme {
+  --text-*: initial;
+  --text-xs: 12px;
+  --text-xs--line-height: 1.35;
+  --text-sm: 13px;
+  --text-sm--line-height: 1.45;
+  --text-base: 15px;
+  --text-base--line-height: 1.5;
+  --text-md: 16px;
+  --text-md--line-height: 1.5;
+  --text-lg: 17px;
+  --text-lg--line-height: 1.45;
+  --text-xl: 19px;
+  --text-xl--line-height: 1.55;
+
+  --text-display-xs: 22px;
+  --text-display-xs--line-height: 1;
+  --text-display-sm: 26px;
+  --text-display-sm--line-height: 1.05;
+  --text-display-md: 30px;
+  --text-display-md--line-height: 1.05;
+  --text-display-lg: 44px;
+  --text-display-lg--line-height: 1;
+  --text-display-xl: 48px;
+  --text-display-xl--line-height: 1;
+  --text-display-xl--letter-spacing: -0.01em;
+  --text-display-2xl: 96px;
+  --text-display-2xl--line-height: 0.95;
+  --text-display-2xl--letter-spacing: -0.02em;
+
+  /* Fluid sizes for the landing page's headlines: they grow smoothly with
+     the window, from a phone to a wide laptop, with no jump at a
+     breakpoint. clamp(smallest, preferred, largest); the preferred size is
+     px + vw, not vw alone, so browser zoom still enlarges the text. */
+  --text-display-section: clamp(40px, 24px + 2.8vw, 64px);
+  --text-display-section--line-height: 1;
+  --text-display-hero: clamp(48px, 32px + 5vw, 104px);
+  --text-display-hero--line-height: 0.95;
+  --text-display-hero--letter-spacing: -0.015em;
+}
+
+/* Shape, depth and motion: the same in both themes. */
+@theme {
+  /* Large, soft corners (Step 13's direction); `full` for round buttons. */
+  --radius-*: initial;
+  --radius-sm: 10px;
+  --radius-md: 18px;
+  --radius-lg: 22px;
+  --radius-xl: 28px;
+  --radius-full: 9999px;
+
+  /* Shadows only on things that float above the page. */
+  --shadow-*: initial;
+  --shadow-float:
+    0 1px 2px rgb(28 23 18 / 0.1), 0 6px 16px rgb(28 23 18 / 0.08);
+  --shadow-overlay: 0 10px 30px rgb(28 23 18 / 0.25);
+
+  /* One easing curve: fast start, gentle stop (things arrive, then settle). */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  /*
+   * Enter and exit animations for things that appear over the page (dialogs,
+   * sheets, menus). Radix sets data-state="open" / "closed" and waits for the
+   * exit animation to end before removing the element, so classes like
+   * `data-[state=closed]:animate-fade-out` are all a component needs. Exits
+   * are faster than entries: leaving shouldn't keep anyone waiting. With
+   * "reduce motion" on, the base styles cut them to almost nothing.
+   */
+  --animate-fade-in: fade-in var(--duration-base) var(--ease-standard);
+  --animate-fade-out: fade-out var(--duration-fast) var(--ease-standard);
+  --animate-pop-in: pop-in var(--duration-base) var(--ease-standard);
+  --animate-pop-out: pop-out var(--duration-fast) var(--ease-standard);
+  /* Sheets travel further, so they take the slow duration in and base out. */
+  --animate-slide-in-right: slide-in-right var(--duration-slow)
+    var(--ease-standard);
+  --animate-slide-out-right: slide-out-right var(--duration-base)
+    var(--ease-standard);
+  --animate-slide-in-bottom: slide-in-bottom var(--duration-slow)
+    var(--ease-standard);
+  --animate-slide-out-bottom: slide-out-bottom var(--duration-base)
+    var(--ease-standard);
+  /* A small swell and settle: the cart badge's "it went in" (DECISIONS
+     2026-12-09). Replayed by remounting the element. */
+  --animate-bump: bump var(--duration-slow) var(--ease-standard);
+
+  /*
+   * The landing page's order slip, its one orchestrated moment (DECISIONS
+   * 2026-12-13 "Landing page"): the slip rises in, each line writes itself
+   * left to right, the total appears, the PAID stamp lands, and the status
+   * bar fills. Each element sets its own `animation-delay` for its turn;
+   * `both` keeps it hidden before then and in place after. Pure CSS, so it
+   * plays on the server-rendered HTML before any JavaScript arrives. With
+   * "reduce motion" on, the base styles cut durations AND delays, so the
+   * finished slip shows at once.
+   */
+  --animate-slip-rise: slip-rise 560ms var(--ease-standard) both;
+  --animate-write: write 380ms var(--ease-standard) both;
+  --animate-appear: fade-in 300ms ease-out both;
+  --animate-stamp: stamp 420ms var(--ease-standard) both;
+  --animate-fill-x: fill-x 700ms var(--ease-standard) both;
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes fade-out {
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes pop-in {
+    from {
+      opacity: 0;
+      scale: 0.96;
+    }
+  }
+  @keyframes pop-out {
+    to {
+      opacity: 0;
+      scale: 0.96;
+    }
+  }
+  @keyframes slide-in-right {
+    from {
+      translate: 100% 0;
+    }
+  }
+  @keyframes slide-out-right {
+    to {
+      translate: 100% 0;
+    }
+  }
+  @keyframes slide-in-bottom {
+    from {
+      translate: 0 100%;
+    }
+  }
+  @keyframes slide-out-bottom {
+    to {
+      translate: 0 100%;
+    }
+  }
+  @keyframes bump {
+    40% {
+      scale: 1.3;
+    }
+  }
+  /* The order slip's steps. Each one ends on the element's own styles (its
+     resting rotation, opacity and size), so the keyframes only say where
+     it starts. */
+  @keyframes slip-rise {
+    from {
+      opacity: 0;
+      translate: 0 18px;
+    }
+  }
+  @keyframes write {
+    from {
+      clip-path: inset(0 100% 0 0);
+    }
+  }
+  @keyframes stamp {
+    0% {
+      opacity: 0;
+      scale: 1.9;
+      rotate: -18deg;
+    }
+    65% {
+      opacity: 1;
+      scale: 0.94;
+    }
+  }
+  @keyframes fill-x {
+    from {
+      scale: 0 1;
+    }
+  }
+}
+
+:root {
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --duration-slow: 320ms;
+}

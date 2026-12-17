@@ -1,0 +1,61 @@
+@import "tailwindcss";
+@import "../styles/tokens.css";
+
+/*
+ * The rules below read the semantic tokens themselves (`--border`, `--ring`,
+ * `--background`), not Tailwind's `--color-*` copies. Tailwind declares
+ * `--color-border: var(--border)` once, on :root, so its value is fixed
+ * there; a section with its own `data-theme="dark"` (the landing page's
+ * owners band) would still get the light hairlines and focus ring through
+ * it. `--border` itself is redefined by that attribute, so it follows.
+ */
+
+/* The torn top edge of a bill-book slip (the landing page's order slip):
+   half-circles in the page's own colour, 18px apart, so the slip looks
+   torn off a pad in either theme. */
+@utility edge-perforated {
+  background: radial-gradient(
+      circle at 9px 0,
+      var(--background) 5px,
+      transparent 5.5px
+    )
+    0 0 / 18px 9px repeat-x;
+}
+
+@layer base {
+  /* Hairlines everywhere default to the border token, not currentColor. */
+  *,
+  ::before,
+  ::after {
+    border-color: var(--border);
+  }
+
+  /* Page defaults. Here rather than as classes on <body> in layout.tsx, so
+     Storybook (which renders into its own <body>) gets the same ones. */
+  body {
+    @apply font-sans text-base;
+    background: var(--background);
+    color: var(--foreground);
+  }
+
+  /* One visible focus ring for every focusable element, keyboard only. */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  /* People who ask for less motion get (almost) none. Delays go too: an
+     animation that waits its turn would otherwise leave its element hidden
+     (fill-mode `both`) for that long before it snaps in. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-delay: 0ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}

@@ -1,0 +1,26 @@
+-- 15 Dec 2026: shop members can no longer read orders'
+-- customer_email.
+--
+-- The email is for one thing: the receipt, which the payment webhook sends
+-- as service_role. The orders board never showed it, yet the column was in
+-- the members' grant (20261212110000_member_orders) and travelled to the
+-- owner's browser with every row. The privacy page tells shoppers the shop
+-- sees their name, mobile number, address and order.
+--
+-- ORDER OF ROLL-OUT, the reason this file has the last timestamp of the
+-- 15 Dec 2026 fixes: the board that is live until those fixes are deployed
+-- still asks for customer_email, and with this grant gone its every read
+-- would fail with "permission denied for table orders" (42501). So this
+-- migration is pushed only AFTER the code that no longer asks for the
+-- column (orders-api.ts, same pull request) is live. Contract after expand,
+-- as with create_order's old signature (20261211071930_customer_email).
+-- And not the same hour: a board left open in a tab keeps running the old
+-- code until it's reloaded (it changes pages without asking the server for
+-- new code), and from the push on, its reads fail with "Couldn't check for
+-- new orders" until the owner reloads. Push it a day after the deploy.
+--
+-- Postgres has no "revoke one column from a column list" that leaves the
+-- rest alone unless the columns were granted one by one, which they were:
+-- a column-level revoke removes just that column's privilege.
+
+revoke select (customer_email) on public.orders from authenticated;

@@ -1,0 +1,19 @@
+# Prettier already skips everything in .gitignore (node_modules, .next, notes, ...).
+
+# Written by npm, not by us.
+package-lock.json
+
+# Hand-written docs: keep them as typed (Prettier would re-pad every table).
+*.md
+
+
+# Scratch files (git-ignored).
+/tmp/
+
+# Written by the Supabase CLI (`supabase init`). Kept exactly as generated so a
+# future regenerate shows only real changes.
+supabase/config.jsonc
+
+# The CLI's link state (git-ignored by supabase/.gitignore, which Prettier
+# doesn't read: it only reads the root .gitignore).
+supabase/.temp/

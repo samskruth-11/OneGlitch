@@ -1,0 +1,672 @@
+{
+  "Metadata": {
+    "description": "Online stores for small Indian shops."
+  },
+  "Site": {
+    "mainNav": "Main",
+    "shops": "Shops",
+    "howItWorks": "How it works",
+    "forOwners": "For shop owners",
+    "ownerSignIn": "Owner sign in",
+    "tagline": "Online stores for small shops in India.",
+    "forShoppers": "For shoppers",
+    "howAnOrderTravels": "How an order travels",
+    "addYourShop": "Add your shop",
+    "addShopSubject": "Add my shop to {name}",
+    "legal": "Legal",
+    "copyright": "© {name}"
+  },
+  "Legal": {
+    "listTitle": "Legal pages",
+    "updated": "Last updated 13 December 2026",
+    "inShort": "In short",
+    "pages": {
+      "privacy": {
+        "title": "Privacy policy",
+        "description": "What {name} keeps about you when you order, why, who else sees it, and how to have it corrected or deleted.",
+        "summary": "We collect only what a shop needs to deliver your order. Your card and UPI details go to Razorpay, never to us. We show no ads, we don’t track you across other sites, and we never sell your details.",
+        "sections": [
+          {
+            "heading": "What we collect",
+            "blocks": [
+              "When you order, we ask for your name, mobile number, email address and delivery address. We also keep what you ordered, what it cost and how far the order has got. You don’t need an account to shop.",
+              "If you run a shop on {name}, we also keep your email address and your shop’s details. Your password is stored only in a scrambled form that nobody can read back."
+            ]
+          },
+          {
+            "heading": "Why we need it",
+            "blocks": [
+              {
+                "list": [
+                  "So the shop can pack and deliver your order, and call you if it can’t find your address.",
+                  "So we can email your receipt and show you where your order has got to.",
+                  "So we can stop misuse of the checkout (see below)."
+                ]
+              },
+              "We don’t use your details for anything else, and we don’t send marketing emails."
+            ]
+          },
+          {
+            "heading": "Paying",
+            "blocks": [
+              "You pay on Razorpay’s checkout, by UPI or card. We never see or store your card number, UPI PIN or bank details. From Razorpay we keep only the payment’s reference and whether it went through."
+            ]
+          },
+          {
+            "heading": "Who else sees your details",
+            "blocks": [
+              "The shop you ordered from sees your name, mobile number, address and order. A few services run parts of {name} for us, and handle your details only to do that job:",
+              {
+                "list": [
+                  {
+                    "lead": "Supabase",
+                    "text": "stores orders and shop accounts."
+                  },
+                  { "lead": "Vercel", "text": "runs the website." },
+                  { "lead": "Razorpay", "text": "takes payments." },
+                  { "lead": "Resend", "text": "sends receipt emails." }
+                ]
+              },
+              "We never sell or rent your details to anyone."
+            ]
+          },
+          {
+            "heading": "Stopping misuse",
+            "blocks": [
+              "Each time someone places an order, we turn the mobile number and internet address into a one-way code and count the attempts, so nobody can flood a shop with fake orders. The codes can’t be turned back into the number or address. Codes older than an hour no longer count, and they’re cleared out the next time anyone checks out.",
+              "Sign-in attempts on shop accounts are counted the same way, with the email address in place of the mobile number."
+            ]
+          },
+          {
+            "heading": "What’s saved on your device",
+            "blocks": [
+              "Your browser keeps your cart and your light or dark choice, so they’re still there when you come back. During checkout it also keeps a short code that stops a double tap from placing the same order twice; it’s gone when you close the tab. Shop owners get a sign-in cookie. We use no advertising or tracking cookies."
+            ]
+          },
+          {
+            "heading": "How long we keep it",
+            "blocks": [
+              "We keep order details while the shop needs them for its accounts and to answer questions about an order. Ask us and we’ll delete yours sooner, unless the law says the shop must keep them."
+            ]
+          },
+          {
+            "heading": "Your choices",
+            "blocks": [
+              "You can ask to see the details we hold about you, correct them or delete them. Write to {email} from the email address you ordered with."
+            ]
+          },
+          {
+            "heading": "Changes and questions",
+            "blocks": [
+              "If we change this policy, we’ll update this page and the date at the top. Questions or complaints about your details go to {email}."
+            ]
+          }
+        ]
+      },
+      "terms": {
+        "title": "Terms of use",
+        "description": "Who sells to you on {name}, how prices, payment and orders work, and what shops agree to.",
+        "summary": "Each shop on {name} sells its own goods. The shop sets the prices, packs your order and delivers it. {name} runs the website and the checkout.",
+        "sections": [
+          {
+            "heading": "Who sells to you",
+            "blocks": [
+              "When you order, you’re buying from the shop named on the page, not from {name}. The shop is responsible for its products, their descriptions, prices and quality, and for delivering them."
+            ]
+          },
+          {
+            "heading": "Prices and payment",
+            "blocks": [
+              "Prices are in Indian rupees and set by the shop. You pay the total shown at checkout and nothing more: there’s no delivery charge or added fee. Payments are taken by Razorpay."
+            ]
+          },
+          {
+            "heading": "Your order",
+            "blocks": [
+              "Your order is placed once your payment goes through. You’ll see its page and get a receipt by email. If the shop can’t supply something or can’t deliver to you, it cancels the order and you get your money back in full."
+            ]
+          },
+          {
+            "heading": "Using the site fairly",
+            "blocks": [
+              "Please give your real name, number and address, and don’t place orders you don’t mean to receive. We limit repeated checkout attempts and may block anyone who misuses the site."
+            ]
+          },
+          {
+            "heading": "Shops on {name}",
+            "blocks": [
+              "Shop owners agree to keep their products, prices and stock up to date, to deliver what customers have paid for, and to use customers’ details only for their orders."
+            ]
+          },
+          {
+            "heading": "If something goes wrong",
+            "blocks": [
+              "We work to keep {name} running, but we can’t promise it will never be down or free of mistakes. The goods themselves are the shop’s responsibility. Nothing here takes away your rights under Indian consumer law."
+            ]
+          },
+          {
+            "heading": "Changes",
+            "blocks": [
+              "We may update these terms; the date at the top shows when. The terms in place when you ordered apply to that order."
+            ]
+          },
+          {
+            "heading": "Law and questions",
+            "blocks": [
+              "These terms are governed by the laws of India. Questions go to {email}."
+            ]
+          }
+        ]
+      },
+      "refunds": {
+        "title": "Refunds and cancellations",
+        "description": "How to cancel an order on {name}, when the shop cancels, what happens with wrong or damaged items, and how refunds reach you.",
+        "summary": "If your order is cancelled or can’t be delivered, you get your money back in full, to the UPI account or card you paid with.",
+        "sections": [
+          {
+            "heading": "Cancelling an order",
+            "blocks": [
+              "You can cancel until the shop has packed your order. Write to {email} from the email address you ordered with, and we’ll ask the shop to cancel it. Once an order is packed or on its way, it can’t be cancelled."
+            ]
+          },
+          {
+            "heading": "When the shop cancels",
+            "blocks": [
+              "A shop may cancel an order it can’t fill, for example when something has sold out or your address is outside its area. Your order page then shows Cancelled, and you get a full refund."
+            ]
+          },
+          {
+            "heading": "Missing, wrong or damaged items",
+            "blocks": [
+              "Check your order when it arrives. If something is missing, wrong or damaged, tell the delivery person, or write to us the same day with a photo. The shop will replace it or refund it.",
+              "Bread, cakes and flowers can’t be returned once they’re delivered in good condition."
+            ]
+          },
+          {
+            "heading": "Payment problems",
+            "blocks": [
+              "If money left your account but your order says the payment didn’t go through, no order was placed and your bank returns the money on its own. If it hasn’t come back within 7 working days, write to us with the date and amount."
+            ]
+          },
+          {
+            "heading": "How refunds reach you",
+            "blocks": [
+              "Refunds always go back the way you paid: to the same UPI account or card. Once a refund is made, banks usually take 5 to 7 working days to show it. If you’re waiting for one, write to {email} with the date and amount."
+            ]
+          }
+        ]
+      },
+      "delivery": {
+        "title": "Delivery",
+        "description": "Who delivers {name} orders, where, when, what it costs, and what happens if you’re not home.",
+        "summary": "Each shop delivers its own orders in and around its town. There’s no delivery charge, and you can follow your order from Placed to Delivered.",
+        "sections": [
+          {
+            "heading": "Who delivers",
+            "blocks": [
+              "The shop you order from delivers your order itself, with its own people. {name} doesn’t use a courier."
+            ]
+          },
+          {
+            "heading": "Where shops deliver",
+            "blocks": [
+              "Each shop delivers in and around the town shown on its page. If your address is outside its area, the shop cancels the order and refunds you in full."
+            ]
+          },
+          {
+            "heading": "When it arrives",
+            "blocks": [
+              "Delivery times depend on the shop and how busy it is. You can follow each step on your order page: Placed, Accepted, Packed, Out for delivery and Delivered."
+            ]
+          },
+          {
+            "heading": "Charges",
+            "blocks": [
+              "There’s no delivery charge. The total at checkout is all you pay."
+            ]
+          },
+          {
+            "heading": "If you’re not home",
+            "blocks": [
+              "The shop calls the mobile number you gave at checkout to find another time."
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "Home": {
+    "closing": {
+      "title": "Let your regulars order from home.",
+      "text": "{name} is for bakeries, kirana stores and florists whose customers already know them. Write to us and we’ll set up your store.",
+      "contact": "Contact us to add your shop",
+      "subject": "Add my shop to {name}",
+      "visitShop": "Visit a shop first"
+    },
+    "shops": {
+      "title": "Shops open now",
+      "note": "Pick a shop to see what it sells and order for delivery. Everything you add stays in your cart, even if the network drops.",
+      "loading": "Loading shops",
+      "open": "Open {shop}",
+      "emptyTitle": "No shops yet",
+      "emptyDescription": "Shops will show here once they’re added."
+    },
+    "journey": {
+      "title": "How an order travels",
+      "note": "From a tap on the customer’s phone to the shop’s counter, and back to the customer’s door.",
+      "steps": {
+        "pick": {
+          "title": "Pick",
+          "text": "Customers browse the shop on their phone and fill a cart. It’s saved on the phone, so a dropped network loses nothing."
+        },
+        "pay": {
+          "title": "Pay",
+          "text": "UPI or card, through Razorpay. The total is worked out again on our server from the shop’s prices, never taken from the phone."
+        },
+        "shopSees": {
+          "title": "The shop sees it",
+          "text": "The order lands on the owner’s board as soon as the payment is confirmed. Nobody has to refresh."
+        },
+        "track": {
+          "title": "Track",
+          "text": "The customer’s order page moves along by itself as the shop packs the order and sends it out."
+        }
+      },
+      "totalItems": "Total, {count, plural, one {# item} other {# items}}",
+      "pay": "Pay {total}",
+      "orderNumber": "No. {number}",
+      "placedAt": "{time}, {total}",
+      "new": "New",
+      "yourOrder": "Your order",
+      "outForDelivery": "Out for delivery"
+    },
+    "owners": {
+      "title": "Every order, the moment it’s paid",
+      "intro": "The shop’s order board updates by itself. Move an order along and the customer’s order page follows.",
+      "points": {
+        "moves": "<lead>One tap moves an order:</lead> accepted, packed, out for delivery, delivered.",
+        "photos": "<lead>Add products from your phone.</lead> Photos are resized before they upload, so they’re quick on slow networks.",
+        "busy": "<lead>Made for a busy counter.</lead> The board pages through thousands of orders without loading them all at once."
+      },
+      "cta": "Open the order board",
+      "ctaNote": "Sign in with your shop account.",
+      "tryHint": "Try it: move order {number} along.",
+      "boardTitle": "{shop} orders",
+      "live": "Live",
+      "columns": {
+        "order": "Order",
+        "placed": "Placed",
+        "items": "Items",
+        "total": "Total",
+        "status": "Status"
+      },
+      "orderNumber": "No. {number}",
+      "startAgain": "Start again",
+      "moved": "Order {number} is now {status}.",
+      "restarted": "Order {number} is {status} again."
+    },
+    "hero": {
+      "title": "The shop down your road, now open online.",
+      "intro": "{name} gives a small shop its own online store. Customers order from their phone and pay by UPI or card. The owner sees each order the moment it’s paid, and the customer watches it come to their door.",
+      "visitShop": "Visit {shop}",
+      "seeAllShops": "See all shops",
+      "ownerLine": "Run a shop on {name}? <link>Sign in to your order board</link>."
+    },
+    "slip": {
+      "caption": "A sample order slip from {shop}, {total}, paid by UPI and packed.",
+      "number": "No. {number}",
+      "placedAt": "13 Dec, {time}",
+      "item": "Item",
+      "quantity": "Qty",
+      "amount": "Amount",
+      "each": "{quantity} × {price}",
+      "total": "Total",
+      "stamp": "PAID",
+      "stampMethod": "by UPI",
+      "steps": {
+        "placed": "Placed",
+        "confirmed": "Accepted",
+        "packed": "Packed",
+        "out_for_delivery": "Out for delivery",
+        "delivered": "Delivered"
+      }
+    }
+  },
+  "Shop": {
+    "productsHeading": "Products",
+    "emptyTitle": "The shelves are being stocked",
+    "emptyDescription": "This shop’s products will appear here soon.",
+    "errorTitle": "This shop didn’t load",
+    "errorDescription": "Your cart is safe. Check your connection and try again.",
+    "otherShelf": "More from the shop"
+  },
+  "Error": {
+    "title": "Something went wrong",
+    "description": "This page didn’t load. Check your connection and try again."
+  },
+  "Admin": {
+    "title": "Shop admin",
+    "yourShops": "Your shops",
+    "loadingShops": "Loading your shops",
+    "noShopsTitle": "No shop on this account yet",
+    "noShopsDescription": "You're signed in, but this account isn't linked to a shop. Ask whoever set up your shop to add it.",
+    "shopHint": "See new orders and move them along as you pack and deliver.",
+    "orders": "Orders",
+    "viewShop": "View shop",
+    "role": {
+      "owner": "Owner",
+      "staff": "Staff"
+    }
+  },
+  "AdminOrders": {
+    "metaTitle": "Orders · {shop}",
+    "title": "Orders",
+    "loading": "Loading orders",
+    "emptyTitle": "No paid orders yet",
+    "emptyDescription": "New orders show up here, newest first, as soon as they're paid.",
+    "connecting": "Connecting for live updates…",
+    "live": "Live: new orders and changes show up by themselves",
+    "offline": "Not connected. Checking every 30 seconds.",
+    "updateFailed": "Couldn't check for new orders.",
+    "checkNow": "Check now",
+    "checking": "Checking…",
+    "loadFailed": "Couldn't load this page of orders.",
+    "signedOutTitle": "You've been signed out",
+    "signedOutDescription": "Your orders are hidden until you sign in again.",
+    "signInAgain": "Sign in again",
+    "newer": "{count, plural, one {# new order has} other {# new orders have}} come in since you opened this page.",
+    "showNewest": "Show newest",
+    "pastEndTitle": "No orders on this page",
+    "pastEndDescription": "Your orders fill {count, plural, one {# page} other {# pages}}.",
+    "lastPage": "Go to page {page, number}",
+    "tableLabel": "Paid orders, newest first",
+    "columns": {
+      "order": "Order",
+      "deliverTo": "Deliver to",
+      "items": "Items",
+      "total": "Total",
+      "status": "Status",
+      "actions": "Next step"
+    },
+    "tryAgain": "Try again",
+    "pagination": {
+      "label": "Pagination",
+      "showing": "Showing {first, number}–{last, number} of {total, number}",
+      "pageOf": "Page {page, number} of {count, number}",
+      "previous": "Previous",
+      "next": "Next",
+      "page": "Page {page, number}"
+    },
+    "line": "{quantity} × {name}",
+    "call": "Call {name}",
+    "status": {
+      "placed": "New",
+      "confirmed": "Accepted",
+      "packed": "Packed",
+      "out_for_delivery": "Out for delivery",
+      "delivered": "Delivered",
+      "cancelled": "Cancelled"
+    },
+    "moveTo": {
+      "confirmed": "Accept order",
+      "packed": "Mark as packed",
+      "out_for_delivery": "Send out for delivery",
+      "delivered": "Mark as delivered"
+    },
+    "moving": "Saving…",
+    "cancel": "Cancel order",
+    "cancelTitle": "Cancel this order?",
+    "cancelDescription": "{name}'s order of {total} will be marked cancelled, and their order page will say so. This can't be undone. Refunds are made in Razorpay's dashboard.",
+    "cancelConfirm": "Yes, cancel order",
+    "cancelKeep": "Keep order",
+    "moved": "{name}'s order: {status}",
+    "dismiss": "OK",
+    "refused": {
+      "not-allowed": "That order has already moved on, so your change was undone. The list is up to date now.",
+      "not-paid": "That order isn't paid yet, so it can't move. Your change was undone.",
+      "stale": "That order changed before your tap (someone may have moved it). Nothing was saved and your change was undone; the list is up to date now.",
+      "failed": "Couldn't save the change, so it was undone. Check your connection and try again.",
+      "offline": "You're offline, so nothing was changed. Connect to the internet and try again."
+    }
+  },
+  "AdminSignIn": {
+    "title": "Sign in to your shop",
+    "description": "Use the email and password your shop was set up with.",
+    "emailLabel": "Email",
+    "passwordLabel": "Password",
+    "submit": "Sign in",
+    "submitting": "Signing in…",
+    "wrong-credentials": "That email and password don't match an account. Check them and try again.",
+    "too-many": "Too many tries. Wait a few minutes, then try again.",
+    "unavailable": "We couldn't sign you in just now. Try again in a moment.",
+    "signOut": "Sign out"
+  },
+  "AdminProducts": {
+    "title": "Products",
+    "newTitle": "Add a product",
+    "editTitle": "Edit product",
+    "loading": "Loading products",
+    "loadingForm": "Loading the form",
+    "list": {
+      "summary": "{total, plural, one {# product} other {# products}}{soldOut, plural, =0 {} other {, # sold out}}",
+      "noCategory": "No category",
+      "soldOut": "Sold out",
+      "saved": "Saved “{name}”.",
+      "emptyTitle": "No products yet",
+      "emptyDescription": "Add your first product: a name, a price and a photo. Shoppers see it in your shop straight away.",
+      "add": "Add product"
+    },
+    "form": {
+      "nameLabel": "Name",
+      "priceLabel": "Price (₹)",
+      "priceHint": "In rupees, like 45 or 45.50.",
+      "categoryLabel": "Category",
+      "categoryHint": "Where shoppers find it in your shop.",
+      "noCategory": "No category",
+      "inStockLabel": "In stock",
+      "inStockHint": "Shoppers can add it to their cart. Untick it when it's sold out.",
+      "slugLabel": "Link name",
+      "slugHint": "The end of the product's link: {path}",
+      "slugHintEdit": "The end of the product's link: {path}. Changing it breaks links shared before.",
+      "create": "Add product",
+      "save": "Save changes",
+      "saving": "Saving…",
+      "cancel": "Cancel",
+      "outcome": {
+        "forbidden": "This product couldn't be saved to your shop. Sign in again, then try once more.",
+        "not-found": "This product isn't in your shop any more. Go back to the list and open it again.",
+        "unavailable": "Couldn't save just now. Check your connection and try again; your changes are still here."
+      }
+    },
+    "photo": {
+      "label": "Photo",
+      "hint": "A clear photo of the product on a plain background. JPEG, PNG, WebP or AVIF; big photos are made smaller for you.",
+      "add": "Add a photo",
+      "change": "Change photo",
+      "remove": "Remove photo",
+      "alt": "The product's photo",
+      "enlarge": "See the photo larger",
+      "working": "Preparing and uploading the photo…",
+      "uploaded": "Photo uploaded. Save the product to keep it.",
+      "removed": "Photo removed. Save the product to keep the change.",
+      "problem": {
+        "type": "That file isn't a photo we can use. Pick a JPEG, PNG, WebP or AVIF.",
+        "too-big": "That photo is too big, even made smaller. Try another one.",
+        "unreadable": "That file couldn't be opened as a photo. Try another one.",
+        "forbidden": "This photo couldn't be saved to your shop. Sign in again, then try once more.",
+        "unavailable": "The photo didn't upload. Check your connection and try again."
+      }
+    }
+  },
+  "Catalogue": {
+    "categories": "Categories",
+    "all": "All",
+    "emptyCategoryTitle": "Nothing on this shelf today",
+    "emptyCategoryDescription": "The shop has nothing in this category right now. The rest of the shop is a tap away.",
+    "seeAll": "See everything in the shop"
+  },
+  "Product": {
+    "breadcrumb": "Breadcrumb",
+    "soldOut": "Sold out today",
+    "delivery": "Delivery",
+    "deliveryValue": "Across {city}",
+    "payment": "Payment",
+    "paymentValue": "UPI or card",
+    "moreFrom": "More from {shop}",
+    "loading": "Loading product",
+    "details": "See full details"
+  },
+  "Search": {
+    "availableLabel": "In stock only",
+    "sortLabel": "Sort",
+    "sortShelf": "Shop order",
+    "sortPriceAsc": "Price: low to high",
+    "sortPriceDesc": "Price: high to low",
+    "clear": "Clear filters",
+    "count": "{count, plural, =0 {No products} one {# product} other {# products}}",
+    "noMatchTitle": "No products match",
+    "noMatchDescription": "Try fewer words or filters, or clear them to see everything.",
+    "fieldLabel": "Search this shop",
+    "fieldLabelCategory": "Search {category}",
+    "clearSearch": "Clear search",
+    "clearAll": "Clear search and filters",
+    "filters": "Filters",
+    "filtersOn": "{count, plural, one {filter on} other {filters on}}",
+    "filtersDescription": "The products update as you choose.",
+    "show": "{count, plural, =0 {No products match} one {Show # product} other {Show # products}}"
+  },
+  "Checkout": {
+    "metaTitle": "Checkout",
+    "title": "Checkout",
+    "nameLabel": "Your name",
+    "phoneLabel": "Mobile number",
+    "phoneHint": "The shop calls this number if there’s a question about your order.",
+    "emailLabel": "Email",
+    "emailHint": "We email your receipt here.",
+    "addressLegend": "Delivery address",
+    "houseLabel": "Flat / house no. and building",
+    "streetLabel": "Street and area",
+    "landmarkLabel": "Landmark (optional)",
+    "pinCodeLabel": "PIN code",
+    "submit": "Place order",
+    "submitting": "Placing your order…",
+    "soldOut": "{count, plural, =0 {Something in your cart sold out a moment ago. Remove it} one {{items} sold out a moment ago. Remove it} other {{items} sold out a moment ago. Remove them}} from your cart, then place the order again.",
+    "noLongerSold": "{count, plural, =0 {Something in your cart is no longer sold here. Remove it} one {{items} is no longer sold here. Remove it} other {{items} are no longer sold here. Remove them}} from your cart, then place the order again.",
+    "cartChanged": "The shop’s list changed while you were ordering. Check your order and place it again.",
+    "tooLarge": "This order is too large to pay for online. Remove some items and try again.",
+    "tooManyItems": "One order can have up to {max} different items, and your cart has {count}. Remove {extra} to place this order.",
+    "rateLimited": "Too many tries with this number. Wait a few minutes, then try again.",
+    "unavailable": "We couldn’t place your order just now. Your cart is saved: try again in a minute.",
+    "offline": "Your order wasn’t sent. Check your connection and try again; your cart is saved.",
+    "paymentUnavailable": "Payment couldn’t start just now. Try again in a minute: you won’t be charged twice.",
+    "paymentInProgress": "A payment you started a moment ago is still going through. Wait a minute, then tap Pay again: you won’t be charged twice.",
+    "alreadyPaid": "Your earlier payment went through, so we didn’t take another.",
+    "alreadyPaidTitle": "Your payment already went through",
+    "alreadyPaidDescription": "Your earlier payment to {shop} was successful, so we didn’t take another.",
+    "alreadyPaidLeftInCart": "Your earlier payment to {shop} was successful, so we didn’t take another. What you added after it isn’t in that order: it’s still in your cart.",
+    "totalChanged": "A price changed while you were ordering: the total is now {total}. Check your order, then tap Pay again. Nothing has been charged.",
+    "summaryTitle": "Your order",
+    "itemCount": "{count, plural, one {# item} other {# items}}",
+    "lineQuantity": "× {count}",
+    "leftOutTitle": "Not in this order",
+    "leftOutSoldOut": "{name}: sold out today",
+    "leftOutRemoved": "An item this shop no longer sells",
+    "leftOutNote": "These stay in your cart for another day.",
+    "total": "Total",
+    "detailsTitle": "Delivery details",
+    "detailsDescription": "Delivery only: {shop} brings your order to you.",
+    "emptyTitle": "Your cart is empty",
+    "emptyDescription": "Add something from {shop}, then come back here to order it.",
+    "nothingOrderableTitle": "Nothing here can be ordered today",
+    "nothingOrderableDescription": "What’s in your cart is sold out at {shop} today. See what they have instead.",
+    "backToShop": "Back to the shop",
+    "lastOrder": "Track your last order",
+    "pay": "Pay {total}",
+    "paymentDescription": "Your order from {shop}",
+    "paymentDismissed": "Payment not finished. Your order is saved: tap Pay to try again.",
+    "paymentWindowUnavailable": "The payment window didn’t open. Check your connection and tap Pay again; your order is saved.",
+    "successTitle": "Payment successful",
+    "successThanks": "Thank you, {name}. {shop} has your order.",
+    "pendingTitle": "Payment received",
+    "pendingThanks": "Thank you, {name}. We’re confirming your payment with Razorpay; it usually takes a few seconds.",
+    "orderReference": "Order {reference}",
+    "paidTotal": "Paid",
+    "deliveringTo": "Delivering to",
+    "nextTitle": "What happens next",
+    "nextText": "{shop} packs your order and brings it to you. If they have a question, they’ll call you on {phone}.",
+    "trackOrder": "Track your order",
+    "continueShopping": "Continue shopping",
+    "loading": "Loading checkout"
+  },
+  "Order": {
+    "metaTitle": "Your order from {shop}",
+    "reference": "Order {reference}",
+    "placedAt": "Placed {time}",
+    "headline": {
+      "confirmingPayment": "Confirming your payment",
+      "paid": "Order received",
+      "confirmed": "{shop} is getting it ready",
+      "packed": "Packed and ready to go",
+      "out_for_delivery": "On its way to you",
+      "delivered": "Delivered",
+      "cancelled": "This order was cancelled",
+      "payment_failed": "Your payment didn’t go through"
+    },
+    "detail": {
+      "confirmingPayment": "We’re waiting for Razorpay to confirm your payment. It usually takes a few seconds.",
+      "paid": "Your payment is confirmed. {shop} will accept your order soon.",
+      "confirmed": "{shop} has accepted your order and is getting it ready.",
+      "packed": "{shop} has packed your order. It goes out for delivery next.",
+      "out_for_delivery": "{shop} is bringing your order to you now.",
+      "delivered": "Thank you for ordering from {shop}.",
+      "cancelled": "{shop} cancelled this order. If you have a question about it, please contact the shop.",
+      "payment_failed": "Razorpay told us this payment failed. You can order again from {shop}."
+    },
+    "stepsTitle": "Progress",
+    "steps": {
+      "placed": "Order placed",
+      "paid": "Payment confirmed",
+      "confirmed": "Accepted by the shop",
+      "packed": "Packed",
+      "out_for_delivery": "Out for delivery",
+      "delivered": "Delivered"
+    },
+    "confirmingPaymentStep": "Confirming payment",
+    "stepState": {
+      "done": "done",
+      "active": "in progress",
+      "upcoming": "not yet"
+    },
+    "connecting": "Connecting for live updates…",
+    "live": "Live: this page updates by itself",
+    "checkedAt": "Last checked {time}",
+    "updateFailed": "Couldn’t check for updates. Showing the status from {time}.",
+    "checkNow": "Check now",
+    "checking": "Checking…",
+    "summaryTitle": "Your order",
+    "lineQuantity": "× {count}",
+    "total": "Total",
+    "paidTotal": "Paid",
+    "backToShop": "Back to {shop}",
+    "notFoundTitle": "We couldn’t find this order",
+    "notFoundDescription": "The link may be incomplete. Open it again from your receipt email.",
+    "notFoundAction": "Back to the shop",
+    "loading": "Loading your order"
+  },
+  "Offline": {
+    "metaTitle": "You’re offline",
+    "title": "You’re offline",
+    "description": "This page needs an internet connection, and this device doesn’t have one right now.",
+    "cart": "Your cart is safe on this device.",
+    "pages": "Shop pages you’ve opened before still open.",
+    "needsConnection": "Checkout, payment and order tracking need a connection.",
+    "retry": "Try again",
+    "home": "Go to {app}’s home page"
+  },
+  "NotFound": {
+    "metaTitle": "Page not found",
+    "title": "We couldn’t find that page",
+    "description": "The link may be old or mistyped, or the shop may have closed its page.",
+    "home": "Go to {app}’s home page"
+  }
+}

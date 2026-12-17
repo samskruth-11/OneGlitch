@@ -1,0 +1,100 @@
+# CI: every push to main and every pull request must pass these checks.
+# Two jobs run side by side: `checks` (audit, format, lint, types, unit
+# tests, build, Storybook and its story tests) and `e2e` (Playwright).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Least privilege: this workflow only reads the code.
+permissions:
+  contents: read
+
+# A newer push to the same branch cancels the older run, which is now out of date.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # CI has no .env.local and isn't on Vercel, so give the build a site address.
+      NEXT_PUBLIC_SITE_URL: http://localhost:3000
+      # Public values (not secrets), kept as repository variables:
+      # GitHub → Settings → Secrets and variables → Actions → Variables.
+      # The build reads the catalogue to pre-render pages, so it needs them.
+      NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          # Reads engines.node (24.x): one Node version for the PC, Vercel and CI.
+          node-version-file: package.json
+          cache: npm
+
+      # Installs exactly what package-lock.json lists.
+      - run: npm ci
+
+      # Fail on high or critical advisories; moderate ones are shown but don't block.
+      - run: npm audit --audit-level=high
+
+
+      - run: npm run format:check
+      - run: npm run lint
+      - run: npm run typecheck
+      # Unit and component tests (Vitest); fast, so before the slower build.
+      - run: npm test
+      - run: npm run build
+      # Storybook builds with Vite, separately from the app, so a broken
+      # story or a Storybook-only import error fails here, not after merging.
+      - run: npm run build-storybook
+
+      # Story tests: every story rendered in real Chromium and checked by
+      # axe (vitest.config.mts). The runner needs the browser and the Linux
+      # libraries it uses; the version follows the installed playwright.
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:storybook
+
+  # End-to-end tests (Playwright, tests/e2e): the built app in Chromium at
+  # phone, tablet and laptop widths, axe on every main page, and Next.js's
+  # dev-only checks on `next dev`. A job of its own, so it runs alongside the
+  # checks above instead of after them, and its result shows separately on
+  # the pull request. It reads the live catalogue with the public key only:
+  # no secret here, and the tests never place an order.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NEXT_PUBLIC_SITE_URL: http://localhost:3000
+      NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+          cache: npm
+
+      - run: npm ci
+      # Playwright starts `next start` on this build (playwright.config.ts).
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+
+      # On failure, the HTML report (screenshots, and a trace of each retried
+      # test) to download from the run's page: Summary → Artifacts.
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 14

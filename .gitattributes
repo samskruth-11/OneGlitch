@@ -1,0 +1,4 @@
+# Store and check out text files with LF line endings on every OS.
+# Without this, Git on Windows (core.autocrlf=true) checks files out with CRLF
+# and `prettier --check` (which expects LF) fails on a clean clone.
+* text=auto eol=lf

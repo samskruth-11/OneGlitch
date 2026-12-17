@@ -1,0 +1,43 @@
+# dependencies
+node_modules/
+.pnp
+.pnp.*
+
+# builds and caches
+.next/
+out/
+build/
+dist/
+storybook-static/
+*.tsbuildinfo
+next-env.d.ts
+.vercel/
+.turbo/
+
+# tests
+coverage/
+playwright-report/
+test-results/
+blob-report/
+.lighthouseci/
+
+# env and secrets (commit only .env.example)
+.env
+.env.*
+!.env.example
+*.pem
+
+# Scratch files (check scripts, downloads, saved output).
+/tmp/
+
+# Product photo originals: they live in Supabase Storage (bucket
+# product-images), uploaded with `npm run images:upload` (DECISIONS 2026-12-07).
+/design/photos/
+
+# OS and editor
+.DS_Store
+Thumbs.db
+*.log
+.idea/
+.vscode/*
+!.vscode/extensions.json
