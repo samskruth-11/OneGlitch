@@ -34,9 +34,5 @@
     ".storybook/*.ts",
     ".storybook/*.tsx"
   ],
-  "exclude": [
-    "node_modules",
-    "supabase/functions/**/index.ts",
-    "tmp"
-  ]
+  "exclude": ["node_modules", "supabase/functions/**/index.ts", "tmp"]
 }
