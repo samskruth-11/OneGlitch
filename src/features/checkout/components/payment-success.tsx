@@ -2,9 +2,17 @@
 
 // PaymentSuccess: what the checkout shows once Razorpay's window says the
 // payment went through (redesigned 11 Dec 2026). From the top:
-// - A tick in the brand's soft accent and "Payment successful" when our
-//   server has checked Razorpay's signature (confirmed); a clock in muted
-//   and "Payment received… we're confirming it" when it couldn't yet.
+// - By the payment's status (PaidOrder.status):
+//     paid     a tick in the brand's soft accent, "Payment successful":
+//              Razorpay has captured it.
+//     pending  a clock in muted, "Payment on its way": the bank approved
+//              it (authorised) and Razorpay hasn't captured it yet, or our
+//              server couldn't check. Authorised is not paid, so it never
+//              says received; the cart is kept, and the screen turns to
+//              "paid" by itself when the capture lands (a polite live
+//              region announces it).
+//     failed   a cross, "Your payment didn't go through", and "Try again"
+//              (onRetry: back to the form, the cart still there).
 //   Focus moves to the heading, because the form the shopper was in has
 //   gone.
 // - The order, like a receipt: the reference to quote, each line with its
@@ -16,7 +24,7 @@
 //   "Continue shopping" back to the shop, so the page isn't a dead end.
 import { useEffect, useId, useRef } from "react";
 import Link from "next/link";
-import { Check, Clock } from "lucide-react";
+import { Check, Clock, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
@@ -32,32 +40,60 @@ type PaymentSuccessProps = {
   shopName: string;
   /** The shop's page, with the language prefix (built on the server). */
   shopHref: string;
+  /** After a failed payment: back to the form, the cart still there. */
+  onRetry?: () => void;
 };
+
+const LOOK = {
+  paid: {
+    icon: <Check />,
+    circle: "bg-brand-soft text-brand-soft-foreground",
+    title: "successTitle",
+    text: "successThanks",
+  },
+  pending: {
+    icon: <Clock />,
+    circle: "bg-muted text-muted-foreground",
+    title: "pendingTitle",
+    text: "pendingThanks",
+  },
+  failed: {
+    icon: <X />,
+    circle: "bg-muted text-muted-foreground",
+    title: "failedTitle",
+    text: "failedThanks",
+  },
+} as const;
 
 export function PaymentSuccess({
   paid,
   shopName,
   shopHref,
+  onRetry,
 }: PaymentSuccessProps) {
   const t = useTranslations("Checkout");
   const heading = useRef<HTMLHeadingElement>(null);
   const orderTitle = useId();
   useEffect(() => heading.current?.focus(), []);
-  const { order, confirmed, lines, customer } = paid;
+  const { order, status, lines, customer } = paid;
+  const look = LOOK[status];
 
   return (
     <Card className="mx-auto w-full max-w-md gap-6 p-6">
-      <div className="flex flex-col items-center gap-3 text-center">
+      {/* Live: "on its way" turns to "successful" (or "didn't go through")
+          by itself, and a screen reader hears it. */}
+      <div
+        aria-live="polite"
+        className="flex flex-col items-center gap-3 text-center"
+      >
         <div
           aria-hidden
           className={cn(
             "flex size-14 items-center justify-center rounded-full [&_svg]:size-7",
-            confirmed
-              ? "bg-brand-soft text-brand-soft-foreground"
-              : "bg-muted text-muted-foreground",
+            look.circle,
           )}
         >
-          {confirmed ? <Check /> : <Clock />}
+          {look.icon}
         </div>
         <CardTitle
           as="h2"
@@ -65,13 +101,11 @@ export function PaymentSuccess({
           tabIndex={-1}
           className="text-display-sm"
         >
-          {t(confirmed ? "successTitle" : "pendingTitle")}
+          {t(look.title)}
         </CardTitle>
-        <p className="max-w-xs text-base text-body">
-          {t(confirmed ? "successThanks" : "pendingThanks", {
-            name: customer.name,
-            shop: shopName,
-          })}
+        {/* Holds the shopper's name: wraps like the name below. */}
+        <p className="max-w-xs text-base text-body wrap-anywhere">
+          {t(look.text, { name: customer.name, shop: shopName })}
         </p>
       </div>
 
@@ -90,10 +124,10 @@ export function PaymentSuccess({
         <ul role="list" className="mt-1 divide-y divide-border">
           {lines.map((line) => (
             <li
-              key={line.slug}
+              key={line.productId}
               className="flex items-baseline justify-between gap-3 py-2 text-base"
             >
-              <span className="min-w-0">{line.name}</span>
+              <span className="min-w-0 wrap-anywhere">{line.name}</span>
               <span className="whitespace-nowrap text-muted-foreground">
                 {t("lineQuantity", { count: line.quantity })}
               </span>
@@ -102,7 +136,7 @@ export function PaymentSuccess({
         </ul>
         <div className="mt-1 flex items-baseline justify-between border-t pt-3">
           <span className="text-base font-medium">
-            {t(confirmed ? "paidTotal" : "total")}
+            {t(status === "paid" ? "paidTotal" : "total")}
           </span>
           <Price paise={order.totalPaise} size="md" />
         </div>
@@ -111,30 +145,43 @@ export function PaymentSuccess({
       <dl className="flex flex-col gap-4 text-base">
         <div className="flex flex-col gap-1">
           <dt className="text-sm text-muted-foreground">{t("deliveringTo")}</dt>
-          <dd className="text-foreground">{customer.name}</dd>
+          {/* wrap-anywhere (overflow-wrap: anywhere) on both: a valid name
+              or address line can be one long word. break-words wasn't
+              enough here: it wraps only once the width is settled, and the
+              boxes around this card size themselves to their longest word
+              first, so the page still grew to fit it. */}
+          <dd className="text-foreground wrap-anywhere">{customer.name}</dd>
           {/* Joined by the same function the server saved it with, so this
               is the address on the order: a line each (pre-line). */}
-          <dd className="whitespace-pre-line text-body">
+          <dd className="whitespace-pre-line text-body wrap-anywhere">
             {formatDeliveryAddress(customer)}
           </dd>
         </div>
-        <div className="flex flex-col gap-1">
-          <dt className="text-sm text-muted-foreground">{t("nextTitle")}</dt>
-          <dd className="text-body">
-            {t("nextText", {
-              shop: shopName,
-              phone: formatMobile(customer.phone),
-            })}
-          </dd>
-        </div>
+        {status !== "failed" && (
+          <div className="flex flex-col gap-1">
+            <dt className="text-sm text-muted-foreground">{t("nextTitle")}</dt>
+            <dd className="text-body">
+              {t("nextText", {
+                shop: shopName,
+                phone: formatMobile(customer.phone),
+              })}
+            </dd>
+          </div>
+        )}
       </dl>
 
       <div className="flex flex-col gap-3">
-        <Button asChild size="lg" className="w-full">
-          <Link href={`${shopHref}/order/${order.viewToken}`}>
-            {t("trackOrder")}
-          </Link>
-        </Button>
+        {status === "failed" ? (
+          <Button size="lg" className="w-full" onClick={onRetry}>
+            {t("tryAgain")}
+          </Button>
+        ) : (
+          <Button asChild size="lg" className="w-full">
+            <Link href={`${shopHref}/order/${order.viewToken}`}>
+              {t("trackOrder")}
+            </Link>
+          </Button>
+        )}
         <Button asChild variant="outline" size="lg" className="w-full">
           <Link href={shopHref}>{t("continueShopping")}</Link>
         </Button>

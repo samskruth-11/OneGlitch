@@ -107,9 +107,11 @@ begin
     raise exception 'FAIL: paid without a payment id accepted';
   exception when check_violation then null;
   end;
+  -- A paid row also needs its paid time (since 20261224101000_order_paid_at).
   insert into public.payments
-    (order_id, razorpay_order_id, razorpay_payment_id, status, amount_paise)
-  values (o.id, 'order_Test1', 'pay_Test1', 'paid', 8000);
+    (order_id, razorpay_order_id, razorpay_payment_id, status, amount_paise,
+     paid_at)
+  values (o.id, 'order_Test1', 'pay_Test1', 'paid', 8000, now());
   -- Another order, so only the payment id can clash (since Step 28b an
   -- order has one payments row, which would clash too).
   insert into public.orders

@@ -5,8 +5,9 @@
 // refuses or the request fails.
 //
 // In order, for one move:
-//   1. onMutate: cancel any fetch of the board that's running, then write
-//      the new status into every cached page of the shop (applyMove: the
+//   1. onMutate: cancel any page fetch that's running, then write the new
+//      status into every cached page of the shop (pagesKey: pages only,
+//      not the board's "new orders" count; applyMove: the
 //      page on screen, and pages visited or fetched ahead, so going back
 //      to one never shows the old status). Cancelling first matters: a
 //      fetch that started before the tap would land after it with the old
@@ -27,12 +28,12 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { MoveRefusal } from "./admin-order";
 import type { DeliveryStatus } from "./delivery-path";
 import { applyMove, undoMove } from "./optimistic-move";
-import type { BoardPage } from "./orders-api";
+import type { PaidPage } from "./board-read";
 import {
   type ShopOrdersDeps,
   moveKey,
+  pagesKey,
   realShopOrdersDeps,
-  shopOrdersKey,
 } from "./shop-orders-deps";
 
 export type MoveRequest = {
@@ -56,7 +57,9 @@ export function useMoveDelivery(
   deps: ShopOrdersDeps = realShopOrdersDeps,
 ) {
   const queryClient = useQueryClient();
-  const key = shopOrdersKey(shopId);
+  // Pages only: the board also caches a "new orders" count under the shop's
+  // prefix, a number, which applyMove can't take.
+  const key = pagesKey(shopId);
 
   return useMutation({
     mutationKey: moveKey(shopId),
@@ -75,13 +78,13 @@ export function useMoveDelivery(
     },
     onMutate: async ({ orderId, to }) => {
       await queryClient.cancelQueries({ queryKey: key });
-      queryClient.setQueriesData<BoardPage>(
+      queryClient.setQueriesData<PaidPage>(
         { queryKey: key },
         (data) => data && applyMove(data, orderId, to),
       );
     },
     onError: (_error, { orderId, from, to }) => {
-      queryClient.setQueriesData<BoardPage>(
+      queryClient.setQueriesData<PaidPage>(
         { queryKey: key },
         (data) => data && undoMove(data, orderId, from, to),
       );

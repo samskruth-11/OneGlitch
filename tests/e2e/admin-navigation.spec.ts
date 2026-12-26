@@ -1,6 +1,6 @@
 // The owner's admin, signed in, on a production build: coming back to
 // "Your shops" is instant (item 6, 14 Dec 2026), and the orders board's
-// page survives Next, Back and a refresh (item 10).
+// page (a keyset cursor in the URL) survives Next, Back and a refresh.
 //
 // Item 6 was: from a shop's Orders, the link (or Back) to "Your shops"
 // showed the "Loading your shops" skeleton until a server render came back,
@@ -72,12 +72,10 @@ test("the orders page lives in the URL: Next, Back, refresh", async ({
   const pagination = page.getByRole("navigation", { name: "Pagination" });
   await expect(pagination).toContainText("Showing 1–10 of");
 
+  // Next: the orders paid before page 1's last one (a keyset cursor).
   await pagination.getByRole("link", { name: "Next" }).click();
-  await expect(page).toHaveURL(/\?page=2$/);
+  await expect(page).toHaveURL(/\?before=[^&]+_[0-9a-f-]{36}$/);
   await expect(pagination).toContainText("Showing 11–20 of");
-  await expect(
-    pagination.getByRole("link", { name: "Page 2" }),
-  ).toHaveAttribute("aria-current", "page");
 
   await page.goBack();
   await expect(page).toHaveURL(new RegExp(`/admin/${SHOP}/orders$`));
@@ -87,4 +85,9 @@ test("the orders page lives in the URL: Next, Back, refresh", async ({
   await expect(pagination).toContainText("Showing 11–20 of");
   await page.reload();
   await expect(pagination).toContainText("Showing 11–20 of");
+
+  // Previous from page 2 is page 1 itself, the live one.
+  await pagination.getByRole("link", { name: "Previous" }).click();
+  await expect(page).toHaveURL(new RegExp(`/admin/${SHOP}/orders$`));
+  await expect(pagination).toContainText("Showing 1–10 of");
 });

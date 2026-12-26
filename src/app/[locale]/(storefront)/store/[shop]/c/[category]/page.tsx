@@ -1,5 +1,6 @@
-// One category of a shop (/store/kesari-oven/c/breads): the category's name as
-// the page's heading, a search bar (searching inside the category, on this
+// One category of a shop (/store/kesari-oven/c/breads): the breadcrumb
+// (All shops / the shop / this category), the category's name as the page's
+// heading, a search bar (searching inside the category, on this
 // page: ShopSearchSection), the category row, its products.
 //
 // Rendering follows the shop page (its comment has the steps): the
@@ -24,13 +25,16 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { cardCartAction } from "@/features/cart/components/card-cart-action";
 import { ProductGridSkeleton } from "@/features/catalog/components/product-grid-skeleton";
 import { ProductGrid } from "@/features/catalog/components/product-shelf";
+import { ShopBreadcrumb } from "@/features/catalog/components/shop-breadcrumb";
 import { ShopCategoryNav } from "@/features/catalog/components/shop-category-nav";
+import { ShopIntroSkeleton } from "@/features/catalog/components/shop-intro";
 import { ShopSearchSection } from "@/features/catalog/components/shop-search-section";
 import { localize } from "@/features/catalog/catalogue";
 import {
   catalogueTag,
   getCatalogue,
 } from "@/features/catalog/server/catalogue";
+import { getShop } from "@/features/catalog/server/shops";
 import { buildCards } from "@/features/catalog/shelves";
 import { productPath, shopPath } from "@/features/catalog/paths";
 import { getPathname, Link } from "@/features/i18n/navigation";
@@ -62,7 +66,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default function CategoryPage({ params }: Props) {
   return (
-    <Suspense fallback={<ProductGridSkeleton className="mt-6" />}>
+    <Suspense
+      fallback={
+        <>
+          <ShopIntroSkeleton />
+          <ProductGridSkeleton className="mt-6" />
+        </>
+      }
+    >
       <CategoryProducts params={params} />
     </Suspense>
   );
@@ -70,7 +81,9 @@ export default function CategoryPage({ params }: Props) {
 
 async function CategoryProducts({ params }: { params: Props["params"] }) {
   const { shop, category: slug } = await params;
-  const [catalogue, locale, t] = await Promise.all([
+  // The shop's row is only for its name in the breadcrumb (a cached read).
+  const [shopRow, catalogue, locale, t] = await Promise.all([
+    getShop(shop),
     getCatalogue(shop),
     getLocale(),
     getTranslations("Catalogue"),
@@ -78,7 +91,7 @@ async function CategoryProducts({ params }: { params: Props["params"] }) {
   const category = catalogue?.categories.find((c) => c.slug === slug);
   const products =
     catalogue?.products.filter((p) => p.categorySlug === slug) ?? [];
-  if (!catalogue || !category) notFound();
+  if (!shopRow || !catalogue || !category) notFound();
 
   const cards = buildCards(products, {
     locale,
@@ -100,6 +113,7 @@ async function CategoryProducts({ params }: { params: Props["params"] }) {
 
   return (
     <>
+      <ShopBreadcrumb shop={shopRow} page={name} />
       <h1 className="font-display text-display-md">{name}</h1>
       {cards.length > 0 ? (
         <ShopSearchSection

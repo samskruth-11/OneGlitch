@@ -70,6 +70,7 @@ describe("applyFilters", () => {
     pricePaise: number,
     extra: Partial<CatalogueProduct> = {},
   ): CatalogueProduct => ({
+    id: `id-${slug}`,
     slug,
     pricePaise,
     name: { en: slug.replaceAll("-", " ") },

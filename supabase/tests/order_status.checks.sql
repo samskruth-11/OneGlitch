@@ -69,8 +69,8 @@ declare
 begin
   assert r is not null, 'no status for the test order';
   assert (select array_agg(k order by k) from jsonb_object_keys(r) k) =
-    array['delivery', 'lines', 'orderId', 'payment', 'placedAt', 'shop',
-          'totalPaise', 'updatedAt'],
+    array['delivery', 'lines', 'orderId', 'payment', 'placedAt', 'refund',
+          'shop', 'totalPaise', 'updatedAt'],
     format('unexpected keys: %s', r);
   assert r -> 'shop' ->> 'slug' = 'kesari-oven', 'wrong shop';
   assert r ->> 'payment' = 'created', 'payment should be created';

@@ -14,6 +14,7 @@
 // order-status-view.tsx for why it has suppressHydrationWarning.
 import { Phone } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
+import { Badge } from "@/components/ui/badge";
 import { localize } from "@/features/catalog/catalogue";
 import { Price } from "@/features/catalog/components/price";
 import { orderReference } from "@/features/checkout/order-reference";
@@ -47,18 +48,25 @@ export function OrderRowCells({
   return (
     <>
       <div role="cell" className="flex min-w-0 basis-full flex-col gap-0.5">
-        <span className="text-base font-medium">{name}</span>
+        {/* break-words: a name typed as one long word (up to 100 letters)
+            wraps inside the cell instead of being cut off by the table. */}
+        <span className="text-base font-medium break-words">{name}</span>
         <span
           suppressHydrationWarning
           className="text-sm text-muted-foreground tabular-nums"
         >
           {orderReference(order.id)}
           {" · "}
-          {placedTime(order.placedAt, locale)}
+          {/* When it was paid: the time the board lists orders by. */}
+          {placedTime(order.paidAt ?? order.placedAt, locale)}
         </span>
+        {/* Drawn as a line of text (about 27px high) so the row stays
+            compact; the invisible ::after ring reaches 10px above and
+            below, so the tap target is 44px high, the Button sizes' rule.
+            Only plain text sits under the ring, no other control. */}
         <a
           href={`tel:+91${order.customer.phone}`}
-          className="flex w-fit items-center gap-2 rounded-sm py-1 text-sm font-medium tabular-nums underline-offset-4 hover:underline"
+          className="relative flex w-fit items-center gap-2 rounded-sm py-1 text-sm font-medium tabular-nums underline-offset-4 after:absolute after:inset-x-0 after:-inset-y-2.5 hover:underline"
         >
           <Phone aria-hidden className="size-4" />
           {/* The name includes the visible number (voice control users say
@@ -101,11 +109,23 @@ export function OrderRowCells({
       </div>
 
       {/* The badge already shows the move (optimistic, Step 40); while it's
-          saving, say so. The answer comes as a toast (a live region). */}
-      <div role="cell" className="flex flex-wrap items-center gap-2">
-        <StatusBadge status={order.status} />
+          saving, say so. The answer comes as a toast (a live region).
+          A refunded order says why under its badge. A checkout the shopper
+          replaced with a newer one, whose payment came in late, wears
+          "Replaced", not "Cancelled": the shop never cancelled it. */}
+      <div role="cell" className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        {order.refund === "replaced" ? (
+          <Badge variant="outline">{t("replaced")}</Badge>
+        ) : (
+          <StatusBadge status={order.status} />
+        )}
         {moving && (
           <span className="text-sm text-muted-foreground">{t("moving")}</span>
+        )}
+        {order.refund && (
+          <span className="basis-full text-sm text-muted-foreground">
+            {t(`refunded.${order.refund}`)}
+          </span>
         )}
       </div>
 

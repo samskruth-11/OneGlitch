@@ -9,6 +9,7 @@ const card = (
   inStock = true,
 ) => ({
   key,
+  productId: `id-${key}`,
   name,
   pricePaise,
   inStock,

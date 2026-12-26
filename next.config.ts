@@ -30,20 +30,17 @@ const nextConfig: NextConfig = {
     remotePatterns: [
       new URL(`${productImagesBaseUrl(publicEnv.NEXT_PUBLIC_SUPABASE_URL)}**`),
     ],
-    // For photos that go through the optimiser (owners' WebP, JPEG and PNG
-    // uploads): AVIF where the browser takes it (smaller), WebP otherwise.
-    // The AVIF seed photos skip the optimiser (photoServedAsIs) and reach
-    // every browser as AVIF: one without AVIF (Safari before 16.4, old
-    // Android WebViews) shows their tiles empty. Vercel's optimiser already
-    // sent them AVIF unchanged (measured 14 Dec 2026), so that isn't new;
-    // WebP originals would fix it (DECISIONS 2026-12-14, open item).
+    // What the browser gets: AVIF where it takes it (smaller), WebP
+    // otherwise, JPEG for the oldest. The originals must not be AVIF:
+    // Vercel's optimiser sends those on unchanged, at full size
+    // (photoServedAsIs; DECISIONS 2026-12-25).
     formats: ["image/avif", "image/webp"],
     // Next.js 16 needs the list; one quality keeps the number of cached
     // versions per photo small.
     qualities: [75],
     // No minimumCacheTTL: a resized photo is cached for the longer of this
-    // and the photo's own max-age, and owners' uploads already carry one
-    // year (upload-photo.ts).
+    // and the photo's own max-age, and every photo carries one year
+    // (upload-photo.ts, upload-product-images.mts).
   },
   // Security headers on every response: pages (prerendered ones too: the
   // headers are added when the file is served, so pages stay static), API

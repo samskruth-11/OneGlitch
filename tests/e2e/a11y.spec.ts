@@ -169,6 +169,13 @@ const pages: {
       ).toBeVisible();
     },
   },
+  {
+    name: "owner sign-in",
+    open: async (page) => {
+      await page.goto("/admin/login");
+      await expectHydrated(page.getByRole("button", { name: "Sign in" }));
+    },
+  },
 ];
 
 for (const theme of ["light", "dark"] as const) {

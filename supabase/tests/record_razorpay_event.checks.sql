@@ -3,10 +3,11 @@
 -- back (see create_orders.checks.sql). Each check raises an error when it
 -- fails, so reaching the last line means every check passed.
 
--- 1. Only service_role may call it.
+-- 1. Only service_role may call it (its sixth argument, captured_at, came
+-- with migration 20261224101000_order_paid_at).
 do $$
 declare f regprocedure :=
-  'public.record_razorpay_event(text, text, text, text, integer)'::regprocedure;
+  'public.record_razorpay_event(text, text, text, text, integer, timestamptz)'::regprocedure;
 begin
   assert not has_function_privilege('anon', f, 'execute'), 'anon can call it';
   assert not has_function_privilege('authenticated', f, 'execute'),

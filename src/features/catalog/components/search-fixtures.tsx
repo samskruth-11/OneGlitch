@@ -45,6 +45,7 @@ export const SEARCH_PRODUCTS: FilterableProduct[] = [
 
 const items = SEARCH_PRODUCTS.map((p) => ({
   key: p.slug,
+  productId: `id-${p.slug}`,
   name: localize(p.name, "en"),
   pricePaise: p.pricePaise,
   href: `#${p.slug}`,

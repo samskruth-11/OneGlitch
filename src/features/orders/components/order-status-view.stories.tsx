@@ -72,6 +72,16 @@ export const Delivered = meta.story({ args: at({ delivery: "delivered" }) });
 /** The shop cancelled: no steps to follow. */
 export const Cancelled = meta.story({ args: at({ delivery: "cancelled" }) });
 
+/** The shop cancelled a paid order: the payment was refunded. */
+export const CancelledAndRefunded = meta.story({
+  args: at({ delivery: "cancelled", refund: "cancelled" }),
+});
+
+/** A payment that landed on a checkout already replaced: refunded. */
+export const ReplacedCheckout = meta.story({
+  args: at({ delivery: "cancelled", refund: "replaced" }),
+});
+
 /** Razorpay reported a failed payment; the shop hasn't moved the order. */
 export const PaymentFailed = meta.story({
   args: at({ payment: "failed", delivery: "placed" }),

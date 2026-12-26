@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { renderWithIntl } from "@/features/i18n/test-utils";
 import type { PaidOrder } from "../use-place-order";
 import { PaymentSuccess } from "./payment-success";
+import { idOf } from "@/features/cart/test-fixtures";
 
 const paid: PaidOrder = {
   order: {
@@ -10,10 +11,10 @@ const paid: PaidOrder = {
     viewToken: "t1",
     totalPaise: 12550,
   },
-  confirmed: true,
+  status: "paid",
   lines: [
-    { slug: "ladi-pav", name: "Ladi pav (6 pcs)", quantity: 2 },
-    { slug: "milk-bread", name: "Milk bread, 400 g", quantity: 1 },
+    { productId: idOf("ladi-pav"), name: "Ladi pav (6 pcs)", quantity: 2 },
+    { productId: idOf("milk-bread"), name: "Milk bread, 400 g", quantity: 1 },
   ],
   customer: {
     name: "Asha Rao",
@@ -95,17 +96,28 @@ describe("PaymentSuccess", () => {
     ).toHaveAttribute("href", "/store/kesari-oven");
   });
 
-  it("only says received while our server hasn't confirmed it", () => {
-    renderSuccess({ confirmed: false });
+  // Authorised is not paid: until Razorpay captures it the screen says
+  // the payment is on its way, never that it was received.
+  it("says on its way, not received, until the capture", () => {
+    renderSuccess({ status: "pending" });
     expect(
-      screen.getByRole("heading", { name: "Payment received" }),
+      screen.getByRole("heading", { name: "Payment on its way" }),
     ).toHaveFocus();
     expect(
-      screen.getByText(
-        "Thank you, Asha Rao. We’re confirming your payment with Razorpay; it usually takes a few seconds.",
-      ),
+      screen.getByText(/your cart stays here until it’s done/),
     ).toBeVisible();
+    expect(screen.queryByText(/received/i)).toBeNull();
     expect(screen.queryByText("Paid")).toBeNull();
     expect(screen.getByText("Total")).toBeVisible();
+  });
+
+  it("says a failed payment failed, and offers to try again", () => {
+    renderSuccess({ status: "failed" });
+    expect(
+      screen.getByRole("heading", { name: "Your payment didn’t go through" }),
+    ).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
+    expect(screen.queryByRole("link", { name: "Track your order" })).toBeNull();
+    expect(screen.queryByText("What happens next")).toBeNull();
   });
 });

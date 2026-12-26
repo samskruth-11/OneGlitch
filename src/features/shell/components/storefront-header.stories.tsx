@@ -1,5 +1,6 @@
 import { expect, userEvent } from "storybook/test";
 import preview from "../../../../.storybook/preview";
+import { site } from "@/config/site";
 import {
   StorefrontHeader,
   StorefrontHeaderSkeleton,
@@ -13,15 +14,14 @@ const meta = preview.meta({
   args: {
     shopName: "Kesari Oven",
     shopSlug: "kesari-oven",
-    shopHref: "/store/kesari-oven",
     cartProducts: [],
     checkoutHref: "/store/kesari-oven/checkout",
   },
 });
 
 /**
- * Tab order: the skip link (shown only while focused), the shop's name,
- * the theme menu, the cart.
+ * Tab order: the skip link (shown only while focused), the app's name
+ * (the way home), the theme menu, the cart.
  */
 export const Default = meta.story({
   play: async ({ canvas }) => {
@@ -31,9 +31,9 @@ export const Default = meta.story({
     await expect(skip.getBoundingClientRect().width).toBeGreaterThan(1);
 
     await userEvent.tab();
-    await expect(
-      canvas.getByRole("link", { name: "Kesari Oven" }),
-    ).toHaveFocus();
+    const home = canvas.getByRole("link", { name: site.name });
+    await expect(home).toHaveFocus();
+    await expect(home).toHaveAttribute("href", "/");
     await userEvent.tab();
     await expect(canvas.getByRole("button", { name: "Theme" })).toHaveFocus();
     await userEvent.tab();
@@ -41,10 +41,8 @@ export const Default = meta.story({
   },
 });
 
-/** A long name is cut short with "…"; the buttons stay on screen at 360px. */
-export const LongName = meta.story({
-  args: { shopName: "Sri Lakshmi Venkateshwara Sweets and Bakery" },
-  // A 360px frame: the narrowest phones we design for.
+/** At 360px, the narrowest phones we design for, the cart stays on screen. */
+export const Phone = meta.story({
   decorators: [
     (Story) => (
       <div data-testid="phone" className="w-90 border-x">
@@ -58,12 +56,14 @@ export const LongName = meta.story({
     await expect(cart.getBoundingClientRect().right).toBeLessThanOrEqual(
       phone.right,
     );
-    const name = canvas.getByRole("link", { name: /Sri Lakshmi/ });
-    await expect(name.scrollWidth).toBeGreaterThan(name.clientWidth);
   },
 });
 
-/** While the shop's name loads (an unlisted shop's first visit). */
+/** While the shop loads (an unlisted shop's first visit): no cart yet. */
 export const Loading = meta.story({
   render: () => <StorefrontHeaderSkeleton />,
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("link", { name: site.name })).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Cart" })).toBeNull();
+  },
 });

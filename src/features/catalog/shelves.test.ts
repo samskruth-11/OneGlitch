@@ -7,6 +7,7 @@ const product = (
   categorySlug: string | null,
   extra: Partial<CatalogueProduct> = {},
 ): CatalogueProduct => ({
+  id: `id-${slug}`,
   slug,
   categorySlug,
   name: { en: `${slug} (en)`, kn: `${slug} (kn)` },
@@ -54,6 +55,8 @@ describe("buildShelves", () => {
     expect(breads?.title).toBe("ಬ್ರೆಡ್");
     expect(breads?.items[0]).toEqual({
       key: "ladi-pav",
+      // The cart's Add puts the id in the cart, never the slug.
+      productId: "id-ladi-pav",
       name: "ladi-pav (kn)",
       pricePaise: 4000,
       href: "/store/kesari-oven/p/ladi-pav",

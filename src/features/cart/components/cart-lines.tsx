@@ -20,7 +20,7 @@ import { QuantityStepper } from "./quantity-stepper";
 
 type CartLinesProps = {
   view: CartView;
-  onQuantity: (slug: string, quantity: number) => void;
+  onQuantity: (productId: string, quantity: number) => void;
 };
 
 export function CartLines({ view, onQuantity }: CartLinesProps) {
@@ -28,7 +28,7 @@ export function CartLines({ view, onQuantity }: CartLinesProps) {
     <>
       <ul role="list" aria-label="Items in your cart" className="divide-y">
         {view.lines.map((line) => (
-          <li key={line.slug} className="flex gap-3 py-4">
+          <li key={line.productId} className="flex gap-3 py-4">
             <CartLineRow line={line} onQuantity={onQuantity} />
           </li>
         ))}
@@ -63,7 +63,7 @@ function CartLineRow({
           </p>
           <RemoveButton
             label="Remove the item this shop no longer sells"
-            onRemove={() => onQuantity(line.slug, 0)}
+            onRemove={() => onQuantity(line.productId, 0)}
           />
         </div>
       </>
@@ -80,7 +80,6 @@ function CartLineRow({
             alt=""
             fill
             sizes="56px"
-            // AVIF straight from Storage: the same download as the card's.
             unoptimized={photoServedAsIs(product.imageSrc)}
             // Faded like a sold-out product card.
             className={cn(
@@ -105,7 +104,7 @@ function CartLineRow({
             </span>
             <QuantityStepper
               value={line.quantity}
-              onChange={(next) => onQuantity(line.slug, next)}
+              onChange={(next) => onQuantity(line.productId, next)}
               itemName={product.name}
             />
           </div>
@@ -114,7 +113,7 @@ function CartLineRow({
             <p className="text-sm text-muted-foreground">Sold out today</p>
             <RemoveButton
               label={`Remove ${product.name}`}
-              onRemove={() => onQuantity(line.slug, 0)}
+              onRemove={() => onQuantity(line.productId, 0)}
             />
           </div>
         )}

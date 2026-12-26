@@ -5,9 +5,10 @@
 // story. The connected version, Checkout, reads the cart and pays.
 //
 // States, in the order they're checked:
-// - Paid: PaymentSuccess ("Payment successful" once our server has checked
-//   Razorpay's signature, "Payment received" if it couldn't yet), with the
-//   order, where it's going, and a way back to the shop.
+// - Paid: PaymentSuccess ("Payment successful" once Razorpay has captured
+//   the payment, "Payment on its way" until then, "didn't go through" with
+//   Try again if it failed), with the order, where it's going, and a way
+//   back to the shop.
 // - Already paid: the shopper tapped Pay for an order whose earlier payment
 //   had gone through without this page hearing. No second payment: a tick,
 //   what happened, and the way to that order. If the cart still holds
@@ -45,6 +46,8 @@ export type CheckoutViewProps = {
   onSubmit: (customer: Customer) => Promise<CheckoutFormOutcome | void>;
   /** The order, once Razorpay's window says it's paid. */
   paid: PaidOrder | null;
+  /** After a failed payment: back to the form (usePlaceOrder's retry). */
+  onRetry?: () => void;
   /**
    * The page of the last order paid in this tab, if any: offered when the
    * cart is empty (a reload after paying lands there).
@@ -63,6 +66,7 @@ export function CheckoutView({
   shopHref,
   onSubmit,
   paid,
+  onRetry,
   lastOrderHref = null,
   alreadyPaidHref = null,
 }: CheckoutViewProps) {
@@ -70,7 +74,12 @@ export function CheckoutView({
 
   if (paid) {
     return (
-      <PaymentSuccess paid={paid} shopName={shopName} shopHref={shopHref} />
+      <PaymentSuccess
+        paid={paid}
+        shopName={shopName}
+        shopHref={shopHref}
+        onRetry={onRetry}
+      />
     );
   }
 

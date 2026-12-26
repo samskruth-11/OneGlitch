@@ -14,8 +14,13 @@
 // connection dropped (the client reconnects by itself); false on a refused
 // join, an error, a timeout or a close. The hook refreshes the page on each
 // rejoin, to catch up on anything missed while it wasn't listening.
-import type { RealtimeChannel } from "@supabase/supabase-js";
-import { createClient } from "@/lib/supabase/browser";
+//
+// The Supabase client (about 70 KB compressed) is fetched on demand, after
+// the page has loaded: a shopper waits for the photos, not for this. A
+// change made between the page's rendering and the join is missed until the
+// next signal or rejoin, a second or two longer than when the client came
+// with the page; the checkout re-checks stock and prices on the server.
+import { pageSettled } from "@/lib/page-settled";
 import { CATALOGUE_CHANGED_EVENT } from "./catalogue-topic";
 
 export type CatalogueChannelHandlers = {
@@ -33,11 +38,20 @@ export const subscribeToCatalogue: SubscribeToCatalogue = (
   topic,
   { onChanged, onConnection },
 ) => {
-  const supabase = createClient();
-  let channel: RealtimeChannel | null = null;
+  let leave: (() => void) | null = null;
   let closed = false;
 
   async function join() {
+    await pageSettled();
+    if (!navigator.onLine) {
+      // The client can't be fetched now, and a failed import isn't tried
+      // again. "Not connected" makes the later join count as a catch-up.
+      onConnection(false);
+      await backOnline();
+    }
+    if (closed) return;
+    const { createClient } = await import("@/lib/supabase/browser");
+    const supabase = createClient();
     // A private join is checked against the caller's token: the signed-in
     // owner's, or the publishable key's anon role for everyone else.
     await supabase.realtime.setAuth();
@@ -50,10 +64,11 @@ export const subscribeToCatalogue: SubscribeToCatalogue = (
       .find((c) => c.topic === `realtime:${topic}`);
     if (old) await supabase.removeChannel(old);
     if (closed) return;
-    channel = supabase
+    const channel = supabase
       .channel(topic, { config: { private: true } })
       .on("broadcast", { event: CATALOGUE_CHANGED_EVENT }, () => onChanged())
       .subscribe((status) => onConnection(status === "SUBSCRIBED"));
+    leave = () => void supabase.removeChannel(channel);
   }
 
   // Any failure here → not connected; the page still works, just not live.
@@ -61,6 +76,12 @@ export const subscribeToCatalogue: SubscribeToCatalogue = (
 
   return () => {
     closed = true;
-    if (channel) void supabase.removeChannel(channel);
+    leave?.();
   };
 };
+
+function backOnline(): Promise<void> {
+  return new Promise((resolve) => {
+    window.addEventListener("online", () => resolve(), { once: true });
+  });
+}

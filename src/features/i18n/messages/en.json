@@ -18,7 +18,7 @@
   },
   "Legal": {
     "listTitle": "Legal pages",
-    "updated": "Last updated 13 December 2026",
+    "updated": "Last updated 24 December 2026",
     "inShort": "In short",
     "pages": {
       "privacy": {
@@ -39,7 +39,7 @@
               {
                 "list": [
                   "So the shop can pack and deliver your order, and call you if it can’t find your address.",
-                  "So we can email your receipt and show you where your order has got to.",
+                  "So we can email your receipt (and a refund note if you’re refunded) and show you where your order has got to.",
                   "So we can stop misuse of the checkout (see below)."
                 ]
               },
@@ -64,7 +64,10 @@
                   },
                   { "lead": "Vercel", "text": "runs the website." },
                   { "lead": "Razorpay", "text": "takes payments." },
-                  { "lead": "Resend", "text": "sends receipt emails." }
+                  {
+                    "lead": "Resend",
+                    "text": "sends receipt and refund emails."
+                  }
                 ]
               },
               "We never sell or rent your details to anyone."
@@ -80,13 +83,18 @@
           {
             "heading": "What’s saved on your device",
             "blocks": [
-              "Your browser keeps your cart and your light or dark choice, so they’re still there when you come back. During checkout it also keeps a short code that stops a double tap from placing the same order twice; it’s gone when you close the tab. Shop owners get a sign-in cookie. We use no advertising or tracking cookies."
+              "Your browser keeps your cart and your light or dark choice, so they’re still there when you come back.",
+              "Beside each shop’s cart it keeps a random checkout code with nothing about you in it. If you tap Pay twice, or a payment goes through while the page loses track of it, the code lets us find the order you already placed instead of making a second one. It stays as long as the cart does and is replaced once an order is paid.",
+              "After you pay, the tab remembers the link to your order’s page, so you can get back to it; it’s gone when you close the tab.",
+              "So that you can look around a shop without a connection, your browser also keeps copies of the shop pages you’ve opened. Checkout, your order’s page and the shop owners’ pages are never kept.",
+              "Shop owners get a sign-in cookie. We use no advertising or tracking cookies."
             ]
           },
           {
             "heading": "How long we keep it",
             "blocks": [
-              "We keep order details while the shop needs them for its accounts and to answer questions about an order. Ask us and we’ll delete yours sooner, unless the law says the shop must keep them."
+              "We keep order details while the shop needs them for its accounts and to answer questions about an order. Ask us and we’ll delete yours sooner, unless the law says the shop must keep them.",
+              "When we email you a receipt or a refund note, we keep a copy of what goes in it (your email address, name, delivery address and order link) only until it’s sent. If it can’t be sent, we keep that copy for up to 30 days so we can try again, then delete it."
             ]
           },
           {
@@ -333,7 +341,8 @@
     }
   },
   "Shop": {
-    "productsHeading": "Products",
+    "allShops": "All shops",
+    "breadcrumb": "Breadcrumb",
     "emptyTitle": "The shelves are being stocked",
     "emptyDescription": "This shop’s products will appear here soon.",
     "errorTitle": "This shop didn’t load",
@@ -374,12 +383,19 @@
     "signedOutTitle": "You've been signed out",
     "signedOutDescription": "Your orders are hidden until you sign in again.",
     "signInAgain": "Sign in again",
-    "newer": "{count, plural, one {# new order has} other {# new orders have}} come in since you opened this page.",
+    "newer": "{count, plural, one {# new paid order has} other {# new paid orders have}} come in.",
     "showNewest": "Show newest",
-    "pastEndTitle": "No orders on this page",
-    "pastEndDescription": "Your orders fill {count, plural, one {# page} other {# pages}}.",
-    "lastPage": "Go to page {page, number}",
-    "tableLabel": "Paid orders, newest first",
+    "waiting": {
+      "title": "New orders not on this page",
+      "description": "Paid and waiting for you to accept. The one that has waited longest is first.",
+      "tableLabel": "New orders not on this page, longest waiting first",
+      "more": "More new orders are waiting. They'll show here as you accept these.",
+      "announce": "There are new orders that aren't on this page. They're listed above the orders."
+    },
+    "pastEndTitle": "No older orders",
+    "pastEndDescription": "This link goes past your oldest paid order.",
+    "backToNewest": "Back to newest orders",
+    "tableLabel": "Paid orders, newest paid first",
     "columns": {
       "order": "Order",
       "deliverTo": "Deliver to",
@@ -392,10 +408,9 @@
     "pagination": {
       "label": "Pagination",
       "showing": "Showing {first, number}–{last, number} of {total, number}",
-      "pageOf": "Page {page, number} of {count, number}",
+      "newest": "Newest",
       "previous": "Previous",
-      "next": "Next",
-      "page": "Page {page, number}"
+      "next": "Next"
     },
     "line": "{quantity} × {name}",
     "call": "Call {name}",
@@ -414,9 +429,14 @@
       "delivered": "Mark as delivered"
     },
     "moving": "Saving…",
+    "replaced": "Replaced",
+    "refunded": {
+      "cancelled": "Refunded",
+      "replaced": "By a newer checkout · refunded"
+    },
     "cancel": "Cancel order",
     "cancelTitle": "Cancel this order?",
-    "cancelDescription": "{name}'s order of {total} will be marked cancelled, and their order page will say so. This can't be undone. Refunds are made in Razorpay's dashboard.",
+    "cancelDescription": "{name}'s order of {total} will be cancelled and the full amount refunded. They'll get an email about the refund, and their order page will say it's cancelled. This can't be undone.",
     "cancelConfirm": "Yes, cancel order",
     "cancelKeep": "Keep order",
     "moved": "{name}'s order: {status}",
@@ -506,7 +526,6 @@
     "seeAll": "See everything in the shop"
   },
   "Product": {
-    "breadcrumb": "Breadcrumb",
     "soldOut": "Sold out today",
     "delivery": "Delivery",
     "deliveryValue": "Across {city}",
@@ -560,10 +579,13 @@
     "offline": "Your order wasn’t sent. Check your connection and try again; your cart is saved.",
     "paymentUnavailable": "Payment couldn’t start just now. Try again in a minute: you won’t be charged twice.",
     "paymentInProgress": "A payment you started a moment ago is still going through. Wait a minute, then tap Pay again: you won’t be charged twice.",
+    "checkoutBusy": "We’re still clearing up earlier checkouts with this mobile number. Tap Pay again: nothing has been charged, and you won’t be charged twice.",
+    "phoneBusy": "A payment with this mobile number may still be in progress at this shop. Check your messages or email for a receipt, or try again in about 15 minutes. Your cart is kept.",
     "alreadyPaid": "Your earlier payment went through, so we didn’t take another.",
     "alreadyPaidTitle": "Your payment already went through",
     "alreadyPaidDescription": "Your earlier payment to {shop} was successful, so we didn’t take another.",
     "alreadyPaidLeftInCart": "Your earlier payment to {shop} was successful, so we didn’t take another. What you added after it isn’t in that order: it’s still in your cart.",
+    "paidEarlier": "An earlier order from this cart has already been paid, so we didn’t take another payment. If it was yours, the receipt is in your email. To place a new order, tap Pay again.",
     "totalChanged": "A price changed while you were ordering: the total is now {total}. Check your order, then tap Pay again. Nothing has been charged.",
     "summaryTitle": "Your order",
     "itemCount": "{count, plural, one {# item} other {# items}}",
@@ -587,8 +609,11 @@
     "paymentWindowUnavailable": "The payment window didn’t open. Check your connection and tap Pay again; your order is saved.",
     "successTitle": "Payment successful",
     "successThanks": "Thank you, {name}. {shop} has your order.",
-    "pendingTitle": "Payment received",
-    "pendingThanks": "Thank you, {name}. We’re confirming your payment with Razorpay; it usually takes a few seconds.",
+    "pendingTitle": "Payment on its way",
+    "pendingThanks": "Thank you, {name}. Your bank has approved the payment and Razorpay is completing it. This page updates by itself, usually within a minute; your cart stays here until it’s done.",
+    "failedTitle": "Your payment didn’t go through",
+    "failedThanks": "Razorpay told us this payment failed, so {shop} hasn’t been paid. If money left your account, your bank returns it, usually within 5–7 working days. Your cart is still here.",
+    "tryAgain": "Try again",
     "orderReference": "Order {reference}",
     "paidTotal": "Paid",
     "deliveringTo": "Delivering to",
@@ -600,6 +625,7 @@
   },
   "Order": {
     "metaTitle": "Your order from {shop}",
+    "crumb": "Your order",
     "reference": "Order {reference}",
     "placedAt": "Placed {time}",
     "headline": {
@@ -610,6 +636,8 @@
       "out_for_delivery": "On its way to you",
       "delivered": "Delivered",
       "cancelled": "This order was cancelled",
+      "refunded": "This order was cancelled",
+      "replaced": "This checkout was replaced",
       "payment_failed": "Your payment didn’t go through"
     },
     "detail": {
@@ -620,6 +648,8 @@
       "out_for_delivery": "{shop} is bringing your order to you now.",
       "delivered": "Thank you for ordering from {shop}.",
       "cancelled": "{shop} cancelled this order. If you have a question about it, please contact the shop.",
+      "refunded": "{shop} cancelled this order and refunded your payment. Refunds usually reach your account within 5–7 working days.",
+      "replaced": "A newer checkout took its place, so the payment for this one wasn’t needed and has been refunded. Refunds usually reach your account within 5–7 working days. Your newer checkout isn’t affected.",
       "payment_failed": "Razorpay told us this payment failed. You can order again from {shop}."
     },
     "stepsTitle": "Progress",
@@ -647,6 +677,7 @@
     "lineQuantity": "× {count}",
     "total": "Total",
     "paidTotal": "Paid",
+    "refundedTotal": "Refunded",
     "backToShop": "Back to {shop}",
     "notFoundTitle": "We couldn’t find this order",
     "notFoundDescription": "The link may be incomplete. Open it again from your receipt email.",

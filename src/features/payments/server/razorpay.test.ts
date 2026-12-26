@@ -37,7 +37,7 @@ describe("createRazorpayOrder", () => {
 
     expect(result).toEqual({
       ok: true,
-      order: { id: "order_Fake123", amountPaise: 12550 },
+      order: { id: "order_Fake123", amountPaise: 12550, captureMinutes: 12 },
     });
     const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe(RAZORPAY_ORDERS_URL);
@@ -49,6 +49,16 @@ describe("createRazorpayOrder", () => {
       amount: 12550,
       currency: "INR",
       receipt,
+      // Captured only within 12 minutes of a payment's start; later ones
+      // are refunded by Razorpay (the checkout's replacement rule needs it).
+      payment: {
+        capture: "automatic",
+        capture_options: {
+          automatic_expiry_period: 12,
+          manual_expiry_period: 12,
+          refund_speed: "normal",
+        },
+      },
     });
     expect(init.signal).toBeInstanceOf(AbortSignal);
   });

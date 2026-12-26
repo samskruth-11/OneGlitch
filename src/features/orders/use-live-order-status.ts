@@ -22,18 +22,12 @@
 // order), so an older answer never replaces a newer one.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { fetchOrderStatus } from "./fetch-order-status";
 import { type SubscribeToOrder, subscribeToOrder } from "./order-channel";
-import { type OrderStatus, orderStatusSchema } from "./order-status";
+import type { OrderStatus } from "./order-status";
 
 export const FALLBACK_INTERVAL_MS = 30_000;
 const FRESH_FOR_MS = 10_000;
-
-/** The status from our server's route; throws on anything but a good answer. */
-export async function fetchOrderStatus(token: string): Promise<OrderStatus> {
-  const response = await fetch(`/api/orders/${token}`, { cache: "no-store" });
-  if (!response.ok) throw new Error(`order status: HTTP ${response.status}`);
-  return orderStatusSchema.parse(await response.json());
-}
 
 type Deps = {
   fetchStatus: (token: string) => Promise<OrderStatus>;

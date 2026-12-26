@@ -28,6 +28,8 @@ export const TABLE_COLUMNS = cn(
 );
 
 export type OrdersTableProps = {
+  /** The table's name for screen readers (default: the page of paid orders). */
+  label?: string;
   orders: AdminOrder[];
   /** The 0-based place of the page's first order in the whole list. */
   firstOnPage: number;
@@ -42,6 +44,7 @@ export type OrdersTableProps = {
 };
 
 export function OrdersTable({
+  label,
   orders,
   firstOnPage,
   total,
@@ -53,7 +56,7 @@ export function OrdersTable({
   return (
     <div
       role="table"
-      aria-label={t("tableLabel")}
+      aria-label={label ?? t("tableLabel")}
       aria-rowcount={ariaRowCount(total)}
       aria-busy={loadingNext || undefined}
       className="relative overflow-hidden rounded-lg border bg-card text-card-foreground"

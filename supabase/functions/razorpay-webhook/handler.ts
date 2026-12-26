@@ -12,14 +12,28 @@
 //   3. x-razorpay-event-id must be there, and the body JSON with an `event`
 //      name. Payment events carry payload.payment.entity: id (pay_…),
 //      order_id (order_…, can be missing) and amount (whole paise).
-//      Anything else → 400.
+//      Anything else → 400. The event's own created_at (Unix seconds) is
+//      passed on as the capture time: Razorpay's payment entity has no
+//      capture time, only when the payment was created. A missing or odd
+//      created_at gives null (the database uses now()), never a refusal.
 //   4. recordEvent (the database function record_razorpay_event) → 200 with
 //      its answer ("paid", "duplicate"...). A database error → 500, so
-//      Razorpay delivers the event again later.
-//   5. A payment.captured that answered "paid" or "duplicate" (a repeat
-//      after a send that failed) → sendReceipt (send-receipt.ts). "retry" or
-//      an error → 500 "receipt_not_sent": the payment stays recorded, and
-//      Razorpay's next delivery is a "duplicate" that tries the email again.
+//      Razorpay delivers the event again later. A capture that matches no
+//      order ("unknown_order", "amount_mismatch", "second_payment") is kept
+//      in unmatched_payment_events for a person to review, so a 200 is right
+//      there too: another delivery would change nothing. A capture on an
+//      order the shop had already cancelled ("paid_after_cancel") is kept
+//      too, recorded as refunded, and queues the refund email, not a
+//      receipt (migration paid_after_cancel). So does a capture on a
+//      checkout that was already replaced by a newer one
+//      ("paid_after_close"), whose order is also cancelled so the shop
+//      never packs it (migration paid_after_close).
+//   5. A payment.captured that answered "paid" has queued its receipt in the
+//      email outbox (same transaction). sendReceiptNow sends it straight
+//      away so the shopper doesn't wait for the sweep; whatever happens to
+//      that send, the answer is 200: the receipt waits in the outbox, and
+//      the email-outbox function retries it (migration email_outbox).
+//      Razorpay's redelivery no longer has anything to do with emails.
 // Logs: the event type and the outcome only, never the body: it holds the
 // shopper's contact details.
 
@@ -33,20 +47,21 @@ export type RazorpayEvent = {
   razorpayOrderId: string | null;
   razorpayPaymentId: string | null;
   amountPaise: number | null;
+  /** When Razorpay made the event (ISO 8601), for payment events; or null. */
+  occurredAt: string | null;
 };
 
 export type WebhookDeps = {
   secret: string | undefined;
   recordEvent: (event: RazorpayEvent) => Promise<string>;
-  sendReceipt?: (
-    razorpayOrderId: string,
-  ) => Promise<"sent" | "none" | "retry" | "failed">;
+  /** Sends the order's queued receipt now (outbox.ts deliver). */
+  sendReceiptNow?: (razorpayOrderId: string) => Promise<void>;
   log?: (line: string) => void;
 };
 
 export async function handleRazorpayWebhook(
   request: Request,
-  { secret, recordEvent, sendReceipt, log = console.log }: WebhookDeps,
+  { secret, recordEvent, sendReceiptNow, log = console.log }: WebhookDeps,
 ): Promise<Response> {
   if (request.method !== "POST") return reply(405, "method_not_allowed");
   if (!secret) {
@@ -82,16 +97,16 @@ export async function handleRazorpayWebhook(
     return reply(500, "not_recorded");
   }
 
-  const paid = outcome === "paid" || outcome === "duplicate";
-  if (sendReceipt && event.type === "payment.captured" && paid) {
-    const orderId = event.razorpayOrderId;
-    const receipt = orderId
-      ? await sendReceipt(orderId).catch(() => {
-          log("razorpay-webhook: receipt not sent (error)");
-          return "retry" as const;
-        })
-      : "none";
-    if (receipt === "retry") return reply(500, "receipt_not_sent");
+  const orderId = event.razorpayOrderId;
+  if (
+    sendReceiptNow &&
+    event.type === "payment.captured" &&
+    outcome === "paid" &&
+    orderId
+  ) {
+    await sendReceiptNow(orderId).catch(() => {
+      log("razorpay-webhook: receipt left for the outbox sweep (error)");
+    });
   }
   return reply(200, outcome);
 }
@@ -143,7 +158,7 @@ export function parseEvent(
 
   const none = { razorpayOrderId: null, razorpayPaymentId: null };
   if (!type.startsWith("payment.")) {
-    return { eventId, type, ...none, amountPaise: null };
+    return { eventId, type, ...none, amountPaise: null, occurredAt: null };
   }
 
   const payload = isObject(json.payload) ? json.payload : null;
@@ -167,7 +182,26 @@ export function parseEvent(
     razorpayOrderId: orderId ?? null,
     razorpayPaymentId: id,
     amountPaise: amount,
+    occurredAt: unixSecondsToIso(json.created_at),
   };
+}
+
+// 2001-09-09 to 2286-11-20: ten-digit Unix seconds. Anything else (a
+// string, milliseconds, a fraction) isn't Razorpay's format.
+const MIN_UNIX_SECONDS = 1_000_000_000;
+const MAX_UNIX_SECONDS = 9_999_999_999;
+
+/** Razorpay's Unix seconds as ISO 8601, or null if it isn't that. */
+export function unixSecondsToIso(value: unknown): string | null {
+  if (
+    typeof value !== "number" ||
+    !Number.isInteger(value) ||
+    value < MIN_UNIX_SECONDS ||
+    value > MAX_UNIX_SECONDS
+  ) {
+    return null;
+  }
+  return new Date(value * 1000).toISOString();
 }
 
 function reply(status: number, outcome: string): Response {

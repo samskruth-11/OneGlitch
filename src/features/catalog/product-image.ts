@@ -5,7 +5,7 @@
 // same way.
 //
 //   productImageUrl(publicEnv.NEXT_PUBLIC_SUPABASE_URL, product.image_path)
-//   → https://<ref>.supabase.co/storage/v1/object/public/product-images/kesari-oven/ladi-pav-6.avif
+//   → https://<ref>.supabase.co/storage/v1/object/public/product-images/kesari-oven/ladi-pav-6.webp
 
 export const PRODUCT_IMAGES_BUCKET = "product-images";
 
@@ -19,15 +19,14 @@ export function productImagesBaseUrl(supabaseUrl: string): string {
  * Should next/image show this photo as it is (`unoptimized`), straight from
  * Storage's CDN, instead of through /_next/image? True for AVIF files.
  *
- * Why (measured on the live site, 14 Dec 2026; DECISIONS "Product photos
- * straight from Storage"): Vercel's optimiser returns our AVIF originals
- * byte for byte at every width (and AVIF even to a browser that only asks
- * for WebP), so going through it only adds a hop: a cache miss took
- * 0.3–0.7 s and once 10.6 s, and each width is a separate download of the
- * same file. Straight from Storage, one URL per photo is shared by the card,
- * the quick view, the product page and the cart, so the browser downloads
- * it once. Owners' uploads are WebP or JPEG (Step 33): the optimiser can
- * resize those, so they still go through it.
+ * Why (measured on the live site, 14 Dec 2026): Vercel's optimiser returns
+ * AVIF originals byte for byte at every width (and AVIF even to a browser
+ * that only asks for WebP), so going through it only adds a hop.
+ *
+ * No product has an AVIF photo today: the shops' photos are WebP since
+ * 25 Dec 2026, because the optimiser does shrink those (DECISIONS), and
+ * owners' uploads are re-encoded as WebP or JPEG in the browser. The bucket
+ * still accepts AVIF, so this stays for one that arrives another way.
  */
 export function photoServedAsIs(src: string | null): boolean {
   if (!src) return false;

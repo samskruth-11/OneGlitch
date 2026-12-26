@@ -2,7 +2,10 @@ import { NextIntlClientProvider } from "next-intl";
 import { expect, fn } from "storybook/test";
 import preview from "../../../../.storybook/preview";
 import { cartView } from "@/features/cart/cart-view";
-import { bakeryProducts as products } from "@/features/cart/test-fixtures";
+import {
+  bakeryProducts as products,
+  idOf,
+} from "@/features/cart/test-fixtures";
 import messages from "@/features/i18n/messages/en.json";
 import { CheckoutSkeleton } from "./checkout-skeleton";
 import { CheckoutView } from "./checkout-view";
@@ -17,9 +20,9 @@ const meta = preview.meta({
   args: {
     view: cartView(
       [
-        { slug: "ladi-pav", quantity: 2 },
-        { slug: "milk-bread", quantity: 1 },
-        { slug: "plum-cake", quantity: 1 },
+        { productId: idOf("ladi-pav"), quantity: 2 },
+        { productId: idOf("milk-bread"), quantity: 1 },
+        { productId: idOf("plum-cake"), quantity: 1 },
       ],
       products,
     ),
@@ -89,7 +92,7 @@ export const AlreadyPaid = meta.story({
  */
 export const AlreadyPaidWithMoreInCart = meta.story({
   args: {
-    view: cartView([{ slug: "milk-bread", quantity: 1 }], products),
+    view: cartView([{ productId: idOf("milk-bread"), quantity: 1 }], products),
     alreadyPaidHref:
       "/store/kesari-oven/order/0123456789abcdef0123456789abcdef",
   },
@@ -105,15 +108,17 @@ export const AlreadyPaidWithMoreInCart = meta.story({
 
 /** Only a sold-out product in the cart: nothing can be ordered today. */
 export const NothingOrderable = meta.story({
-  args: { view: cartView([{ slug: "plum-cake", quantity: 1 }], products) },
+  args: {
+    view: cartView([{ productId: idOf("plum-cake"), quantity: 1 }], products),
+  },
 });
 
 const paidOrder = {
   order: { orderId: "o1", viewToken: "t1", totalPaise: 12550 },
-  confirmed: true,
+  status: "paid" as const,
   lines: [
-    { slug: "ladi-pav", name: "Ladi pav (6 pcs)", quantity: 2 },
-    { slug: "milk-bread", name: "Milk bread, 400 g", quantity: 1 },
+    { productId: idOf("ladi-pav"), name: "Ladi pav (6 pcs)", quantity: 2 },
+    { productId: idOf("milk-bread"), name: "Milk bread, 400 g", quantity: 1 },
   ],
   customer: {
     name: "Asha Rao",
@@ -127,8 +132,8 @@ const paidOrder = {
 };
 
 /**
- * After Razorpay's window says it's paid and our server has checked its
- * signature; focus moves to the heading.
+ * After Razorpay's window says it's paid and Razorpay has captured it;
+ * focus moves to the heading.
  */
 export const Paid = meta.story({
   args: { paid: paidOrder },
@@ -139,13 +144,30 @@ export const Paid = meta.story({
   },
 });
 
-/** Paid, but our server couldn't check the signature yet (rare). */
-export const PaidUnconfirmed = meta.story({
-  args: { paid: { ...paidOrder, confirmed: false } },
+/**
+ * Authorised, not captured yet (or our server couldn't check): never
+ * "received"; it turns to "successful" by itself when the capture lands.
+ */
+export const PaymentOnItsWay = meta.story({
+  args: { paid: { ...paidOrder, status: "pending" } },
   play: async ({ canvas }) => {
     await expect(
-      canvas.getByRole("heading", { name: "Payment received" }),
+      canvas.getByRole("heading", { name: "Payment on its way" }),
     ).toHaveFocus();
+    await expect(canvas.queryByText(/received/i)).toBeNull();
+  },
+});
+
+/** Razorpay reported the payment failed: Try again goes back to the form. */
+export const PaymentFailed = meta.story({
+  args: { paid: { ...paidOrder, status: "failed" } },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByRole("heading", { name: "Your payment didn’t go through" }),
+    ).toHaveFocus();
+    await expect(
+      canvas.getByRole("button", { name: "Try again" }),
+    ).toBeVisible();
   },
 });
 

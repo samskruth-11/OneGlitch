@@ -72,7 +72,7 @@ async function QuickView({ params }: { params: Props["params"] }) {
         action={
           <AddToCart
             shop={shop}
-            slug={product.slug}
+            productId={product.id}
             name={localize(product.name, locale)}
             appearance="page"
           />

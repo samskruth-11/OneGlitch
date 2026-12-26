@@ -13,6 +13,7 @@ export function toCartProducts(
   { locale, supabaseUrl }: Options,
 ): CartProduct[] {
   return products.map((p) => ({
+    id: p.id,
     slug: p.slug,
     name: localize(p.name, locale),
     pricePaise: p.pricePaise,

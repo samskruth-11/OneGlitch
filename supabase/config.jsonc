@@ -472,6 +472,11 @@
     // (DECISIONS 2026-12-11).
     "razorpay-webhook": {
       "verify_jwt": false
+    },
+    // Called by pg_cron with its own token (x-outbox-token), checked by the
+    // database; not a Supabase user's token.
+    "email-outbox": {
+      "verify_jwt": false
     }
   },
 

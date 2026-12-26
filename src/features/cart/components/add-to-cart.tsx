@@ -28,8 +28,8 @@ import { QuantityStepper } from "./quantity-stepper";
 type AddToCartProps = {
   /** The shop's slug: which cart. */
   shop: string;
-  /** The product's slug. */
-  slug: string;
+  /** The product's database id: what the cart holds (never its slug). */
+  productId: string;
   /** The product's name, for the buttons' labels. */
   name: string;
   appearance?: "card" | "page";
@@ -38,12 +38,12 @@ type AddToCartProps = {
 
 export function AddToCart({
   shop,
-  slug,
+  productId,
   name,
   appearance = "card",
   className,
 }: AddToCartProps) {
-  const quantity = useCartQuantity(shop, slug);
+  const quantity = useCartQuantity(shop, productId);
   const root = useRef<HTMLDivElement>(null);
   // Set by this control's own presses; read once after the next render.
   const focusNext = useRef<"more" | "add" | null>(null);
@@ -59,11 +59,11 @@ export function AddToCart({
 
   const add = () => {
     focusNext.current = "more";
-    useCartStore.getState().add(shop, slug);
+    useCartStore.getState().add(shop, productId);
   };
   const change = (next: number) => {
     if (next === 0) focusNext.current = "add";
-    useCartStore.getState().setQuantity(shop, slug, next);
+    useCartStore.getState().setQuantity(shop, productId, next);
   };
 
   const card = appearance === "card";

@@ -20,10 +20,31 @@ export type SitemapShop = {
   products: string[];
 };
 
+/** The most addresses one sitemap file may hold (the sitemap protocol). */
+export const SITEMAP_MAX_URLS = 50_000;
+
+/**
+ * Every storefront address. Past SITEMAP_MAX_URLS it throws instead of
+ * writing a file search engines would reject: `next build` prerenders the
+ * sitemap, so the build fails and says why, long before a live request
+ * could. That is the point to split it with generateSitemaps.
+ */
 export function sitemapEntries(
   siteUrl: string,
   shops: SitemapShop[],
 ): MetadataRoute.Sitemap {
+  const count =
+    1 +
+    LEGAL_PAGES.length +
+    shops.reduce(
+      (sum, shop) => sum + 1 + shop.categories.length + shop.products.length,
+      0,
+    );
+  if (count > SITEMAP_MAX_URLS) {
+    throw new Error(
+      `The sitemap would list ${count} addresses, more than the ${SITEMAP_MAX_URLS} one file may hold: split it with generateSitemaps.`,
+    );
+  }
   const absolute = (path: string) => ({ url: new URL(path, siteUrl).href });
   return [
     absolute("/"),

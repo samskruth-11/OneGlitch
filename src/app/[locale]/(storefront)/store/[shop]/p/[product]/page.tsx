@@ -23,8 +23,9 @@ import { cardCartAction } from "@/features/cart/components/card-cart-action";
 import { ProductDetail } from "@/features/catalog/components/product-detail";
 import { ProductDetailSkeleton } from "@/features/catalog/components/product-detail-skeleton";
 import { ProductGrid } from "@/features/catalog/components/product-shelf";
+import { ShopBreadcrumb } from "@/features/catalog/components/shop-breadcrumb";
 import { localize, localizeOptional } from "@/features/catalog/catalogue";
-import { categoryPath, productPath, shopPath } from "@/features/catalog/paths";
+import { categoryPath, productPath } from "@/features/catalog/paths";
 import { productImageUrl } from "@/features/catalog/product-image";
 import { findProduct } from "@/features/catalog/product";
 import {
@@ -96,13 +97,16 @@ async function Product({ params }: { params: Props["params"] }) {
   const name = localize(product.name, locale);
   const categoryName = category ? localize(category.name, locale) : null;
 
-  const crumbs = [{ label: shop.name, href: href(shopPath(shop.slug)) }];
-  if (category && categoryName) {
-    crumbs.push({
-      label: categoryName,
-      href: href(categoryPath(shop.slug, category.slug)),
-    });
-  }
+  // All shops / the shop / the category (when it has one) / this product.
+  const categoryCrumbs =
+    category && categoryName
+      ? [
+          {
+            label: categoryName,
+            href: href(categoryPath(shop.slug, category.slug)),
+          },
+        ]
+      : [];
 
   const relatedCards = buildCards(related, {
     locale,
@@ -124,16 +128,18 @@ async function Product({ params }: { params: Props["params"] }) {
           product.imagePath,
         )}
         inStock={product.inStock}
-        crumbs={crumbs}
+        breadcrumb={
+          <ShopBreadcrumb shop={shop} between={categoryCrumbs} page={name} />
+        }
         facts={[
           [t("delivery"), t("deliveryValue", { city: shop.city })],
           [t("payment"), t("paymentValue")],
         ]}
-        labels={{ breadcrumb: t("breadcrumb"), soldOut: t("soldOut") }}
+        labels={{ soldOut: t("soldOut") }}
         action={
           <AddToCart
             shop={shop.slug}
-            slug={product.slug}
+            productId={product.id}
             name={name}
             appearance="page"
           />

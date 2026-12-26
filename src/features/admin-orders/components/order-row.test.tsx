@@ -12,6 +12,7 @@ const order: AdminOrder = {
   address: "12, 2nd Cross, Vidyanagar, Hubballi",
   status: "confirmed",
   statusChangedAt: "2026-12-12T05:31:00+00:00",
+  refund: null,
   totalPaise: 13000,
   lines: [{ name: { en: "Milk bread", kn: "ಹಾಲು ಬ್ರೆಡ್" }, quantity: 2 }],
 };
@@ -154,5 +155,37 @@ describe("OrderRowCells", () => {
       expect(screen.queryByRole("button")).not.toBeInTheDocument();
       unmount();
     }
+  });
+
+  it("says a cancelled paid order was refunded", () => {
+    renderRow({
+      order: { ...order, status: "cancelled", refund: "cancelled" },
+    });
+    expect(screen.getByText("Cancelled")).toBeInTheDocument();
+    expect(screen.getByText("Refunded")).toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  // A checkout the shopper replaced with a newer one; Razorpay took its
+  // payment late and it went straight back. The shop never cancelled it.
+  it("calls a replaced checkout 'Replaced', not 'Cancelled', with no buttons", () => {
+    renderRow({ order: { ...order, status: "cancelled", refund: "replaced" } });
+    expect(screen.getByText("Replaced")).toBeInTheDocument();
+    expect(
+      screen.getByText("By a newer checkout · refunded"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Cancelled")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  // The money went back: nothing to move, whatever the delivery says.
+  it("offers no step for a refunded order even if its delivery looks open", () => {
+    renderRow({ order: { ...order, status: "confirmed", refund: "replaced" } });
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("shows no refund note for an order that wasn't refunded", () => {
+    renderRow();
+    expect(screen.queryByText(/refunded/i)).not.toBeInTheDocument();
   });
 });

@@ -10,10 +10,11 @@
 // - How fresh it is: "Connecting…", "Live: this page updates by itself", or
 //   "Last checked 6:41 pm" with "Check now" while not connected, and a
 //   "Couldn't check" line (the old status stays) when a fetch failed.
-// - The six steps (OrderProgress); not for a cancelled order or a failed
-//   payment, which have nothing to follow.
+// - The six steps (OrderProgress); not for a cancelled, refunded or
+//   replaced order or a failed payment, which have nothing to follow.
 // - The order, as on the payment-done screen: lines with "× 2" and the total
-//   ("Paid" once paid). Nothing personal: the link can be forwarded.
+//   ("Paid" once paid, "Refunded" once refunded). Nothing personal: the
+//   link can be forwarded.
 // - "Back to {shop}", so the page isn't a dead end.
 // Times are in IST, Indian style (shopTime), on the server and in the
 // browser alike. The placed time is rendered on the server too; its line
@@ -159,7 +160,13 @@ export function OrderStatusView({
         </ul>
         <div className="mt-1 flex items-baseline justify-between border-t pt-3">
           <span className="text-base font-medium">
-            {t(status.payment === "paid" ? "paidTotal" : "total")}
+            {t(
+              status.refund
+                ? "refundedTotal"
+                : status.payment === "paid"
+                  ? "paidTotal"
+                  : "total",
+            )}
           </span>
           <Price paise={status.totalPaise} size="md" />
         </div>

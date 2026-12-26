@@ -1,5 +1,9 @@
-// StorefrontHeader: the bar at the top of every shop page: the shop's name
-// (a link back to its first page), the theme menu and the cart.
+// StorefrontHeader: the bar at the top of every shop page: the app's name
+// (a link to the home page), the theme menu and the cart.
+//
+// The app's name, not the shop's: it is the one way home that is always on
+// screen. The shop's name is the heading of its first page, and the
+// breadcrumb under this bar links back to it from the pages below.
 //
 // A Server Component: only ThemeMenu and CartSheet are Client Components,
 // so the name and layout ship as HTML with no JavaScript.
@@ -14,7 +18,7 @@
 // every page.
 import Link from "next/link";
 import { Container } from "@/components/ui/container";
-import { Skeleton } from "@/components/ui/skeleton";
+import { site } from "@/config/site";
 import { CartSheet } from "@/features/cart/components/cart-sheet";
 import type { CartProduct } from "@/features/cart/cart-view";
 import { ThemeMenu } from "@/features/theme/components/theme-menu";
@@ -27,21 +31,32 @@ const headerClasses = "sticky top-0 z-40 border-b bg-background";
 const rowClasses = "flex h-16 items-center justify-between gap-3";
 
 type StorefrontHeaderProps = {
+  /** The shop's name, for the cart's title. */
   shopName: string;
   /** The shop's slug, e.g. "kesari-oven": which cart the button shows. */
   shopSlug: string;
-  /** The shop's first page, e.g. "/store/kesari-oven". */
-  shopHref: string;
   /** The shop's products today, for the cart's names and prices. */
   cartProducts: CartProduct[];
   /** The shop's checkout page, for the cart's "Go to checkout". */
   checkoutHref: string;
 };
 
+/**
+ * The app's name, linking home; the same in the bar and its skeleton. A
+ * plain "/" like the footer's link: the skeleton renders before the URL is
+ * known, so it can't wait for a language prefix.
+ */
+function HomeLink() {
+  return (
+    <Link href="/" className="rounded-sm font-display text-display-sm">
+      {site.name}
+    </Link>
+  );
+}
+
 export function StorefrontHeader({
   shopName,
   shopSlug,
-  shopHref,
   cartProducts,
   checkoutHref,
 }: StorefrontHeaderProps) {
@@ -49,14 +64,7 @@ export function StorefrontHeader({
     <header className={headerClasses}>
       <SkipLink />
       <Container className={rowClasses}>
-        <Link
-          href={shopHref}
-          // min-w-0 + truncate: a long name ends in "…" instead of pushing
-          // the buttons off a 360px screen.
-          className="min-w-0 truncate rounded-sm font-display text-display-sm"
-        >
-          {shopName}
-        </Link>
+        <HomeLink />
         {/* -mr-2.5: the icons' 44px targets reach into the margin, so the
             bag lines up with the content edge, not the button's edge. */}
         <div className="-mr-2.5 flex shrink-0 items-center">
@@ -73,15 +81,18 @@ export function StorefrontHeader({
   );
 }
 
-/** While the shop's name loads: the same bar, so nothing moves after. */
+/**
+ * While the shop loads: the same bar without the cart, which needs the
+ * shop. The app's name is already there, so nothing moves after.
+ */
 export function StorefrontHeaderSkeleton() {
   return (
     <header className={headerClasses}>
       <Container className={rowClasses}>
-        <Skeleton className="h-6 w-40" />
+        <HomeLink />
         <div className="-mr-2.5 flex shrink-0 items-center">
           <ThemeMenu />
-          {/* The cart needs the shop; keep its space. */}
+          {/* Keep the cart's space. */}
           <div className="size-11" />
         </div>
       </Container>

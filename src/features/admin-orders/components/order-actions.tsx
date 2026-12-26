@@ -1,10 +1,13 @@
 "use client";
 
 // OrderActions: an order's next step and "Cancel order", for a table row.
-// Cancelling asks first in a dialog: it's final, and the customer's order
-// page will say so. The row shows the new status at once (optimistic, Step
-// 40) with "Saving…" beside it, so the buttons already offer the step
-// after it. Delivered and cancelled orders get no buttons.
+// Cancelling asks first in a dialog: it's final, the customer's order page
+// will say so, and (the board only lists paid orders) the database records
+// the refund and queues the refund email in the same change (migration
+// refund_email), which the dialog tells the owner. The row shows the new
+// status at once (optimistic, Step 40) with "Saving…" beside it, so the
+// buttons already offer the step after it. Delivered, cancelled and refunded
+// orders get no buttons.
 //
 // Every move is sent with the status the owner was looking at (`from`), so
 // the database refuses it if the order has moved on since:
@@ -67,8 +70,11 @@ export function OrderActions({
   const t = useTranslations("AdminOrders");
   // The status the cancel dialog was opened on; null while it's closed.
   const [cancelFrom, setCancelFrom] = useState<DeliveryStatus | null>(null);
-  const next = nextStep(order.status);
-  const cancellable = canCancel(order.status);
+  // A refunded order is finished whatever its delivery says (the money went
+  // back): no next step and nothing to cancel.
+  const refunded = order.refund !== null;
+  const next = refunded ? null : nextStep(order.status);
+  const cancellable = !refunded && canCancel(order.status);
   // "saving" below also covers a row that's leaving: same look, same rule.
   const saving = moving !== null || leaving;
   if (!next && !cancellable && cancelFrom === null) return null;

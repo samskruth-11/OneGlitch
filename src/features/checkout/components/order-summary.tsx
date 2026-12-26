@@ -5,7 +5,7 @@
 // Built from cartView, the same join of the cart and today's catalogue the
 // cart sheet uses, so the two always agree, and the lines it lists are
 // exactly the ones the order sends (orderableLines). The total is for
-// display: the server prices the order itself (create_order).
+// display: the server prices the order itself (place_order).
 //
 // No photos: the shopper has just seen them in the cart, and on a phone a
 // short list keeps the form close. No "use client": it renders wherever
@@ -41,7 +41,7 @@ export function OrderSummary({ view, className }: OrderSummaryProps) {
           (line) =>
             line.status === "available" && (
               <li
-                key={line.slug}
+                key={line.productId}
                 className="flex items-baseline justify-between gap-3 py-2.5"
               >
                 <span className="min-w-0 text-base">
@@ -61,7 +61,7 @@ export function OrderSummary({ view, className }: OrderSummaryProps) {
           <h3 className="font-medium text-foreground">{t("leftOutTitle")}</h3>
           <ul role="list" className="mt-1 text-body">
             {leftOut.map((line) => (
-              <li key={line.slug}>
+              <li key={line.productId}>
                 {line.status === "soldOut"
                   ? t("leftOutSoldOut", { name: line.product.name })
                   : t("leftOutRemoved")}

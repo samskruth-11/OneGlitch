@@ -3,14 +3,16 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AdminOrder } from "./admin-order";
-import type { BoardPage, PageRequest } from "./orders-api";
+import { type BoardCursor, cursorKey, olderCursor } from "./board-cursor";
+import type { PaidPage } from "./board-read";
+import { manyOrders, servePaidPage } from "./components/order-fixtures";
 import type { ShopChannelHandlers } from "./shop-channel";
 import type { InitialBoard } from "./shop-orders-deps";
 
 // The real channel and client need Supabase's address and key: fakes only.
 vi.mock("./shop-channel", () => ({ subscribeToShop: vi.fn() }));
 vi.mock("@/lib/supabase/browser", () => ({ createClient: vi.fn() }));
-const { shopOrdersKey } = await import("./shop-orders-deps");
+const { pageKey, shopOrdersKey } = await import("./shop-orders-deps");
 const { FALLBACK_INTERVAL_MS, PING_SPACING_MS, useShopOrders } =
   await import("./use-shop-orders");
 
@@ -18,51 +20,35 @@ const shopId = "11111111-1111-4111-8111-111111111111";
 const topic = `shop:${shopId}`;
 // Just now: the server's read counts as fresh for 10 s from this moment.
 const openedAt = new Date().toISOString();
-const newestOnPage1 = "2026-12-14T05:30:00+00:00";
 
-function order(
-  id: string,
-  status: AdminOrder["status"] = "placed",
-  placedAt = newestOnPage1,
-): AdminOrder {
-  return {
-    id,
-    placedAt,
-    paidAt: placedAt,
-    customer: { name: "Asha Rao", phone: "9876543210" },
-    address: "12, 2nd Cross, Vidyanagar, Hubballi",
-    status,
-    statusChangedAt: placedAt,
-    totalPaise: 4000,
-    lines: [{ name: { en: "Milk bread" }, quantity: 1 }],
-  };
-}
+// 35 paid orders, newest paid first: pages start at 0, 10, 20 and 30.
+const all = manyOrders(35);
+const page2 = olderCursor(all.slice(0, 10))!;
+const page3 = olderCursor(all.slice(10, 20))!;
+const firstId = (page: number) => all[(page - 1) * 10]!.id;
 
-/** Page n holds one order named "p<n>"; 35 orders, so 4 pages. */
-const pageData = (page: number, extra: Partial<BoardPage> = {}): BoardPage => ({
-  orders: [order(`p${page}`)],
-  total: 35,
-  newer: 0,
-  ...extra,
-});
+/** The orders, with the first one's status changed (a move seen later). */
+const withFirst = (status: AdminOrder["status"]) =>
+  all.map((o, i) => (i === 0 ? { ...o, status } : o));
 
 const onPage1: InitialBoard = {
-  view: { page: 1, asOf: null },
-  data: pageData(1),
+  cursor: null,
+  data: servePaidPage(all, null),
   openedAt,
 };
 
 type FetchPage = (
   shop: string,
-  view: PageRequest,
+  cursor: BoardCursor | null,
   signal?: AbortSignal,
-) => Promise<BoardPage>;
+) => Promise<PaidPage>;
 
 function setup(
   fetchPage: ReturnType<typeof vi.fn<FetchPage>> = vi.fn<FetchPage>(
-    async (_shop, view) => pageData(view.page),
+    async (_shop, cursor) => servePaidPage(all, cursor),
   ),
   initial = onPage1,
+  signedIn: boolean | null = true,
 ) {
   const channel = {
     handlers: null as ShopChannelHandlers | null,
@@ -75,7 +61,25 @@ function setup(
       channel.unsubscribed = true;
     };
   });
-  const deps = { fetchPage, move: vi.fn(), subscribe, isOnline: () => true };
+  // The session as the browser's cookies hold it, and the "check now"
+  // the hook registers (session-hint.ts in the app).
+  const session = {
+    has: signedIn,
+    check: null as (() => void) | null,
+  };
+  const deps = {
+    fetchPage,
+    move: vi.fn(),
+    subscribe,
+    isOnline: () => true,
+    hasSession: async () => session.has,
+    watchSession: (check: () => void) => {
+      session.check = check;
+      return () => {
+        session.check = null;
+      };
+    },
+  };
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
@@ -83,91 +87,112 @@ function setup(
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
   const board = renderHook(
-    ({ page }) => useShopOrders({ shopId, topic, page, initial, deps }),
-    { wrapper, initialProps: { page: initial.view.page } },
+    ({ cursor }) => useShopOrders({ shopId, topic, cursor, initial, deps }),
+    {
+      wrapper,
+      initialProps: { cursor: initial.cursor as BoardCursor | null },
+    },
   );
-  /** The views asked for, in order ("page@asOf"). */
-  const asked = () =>
-    fetchPage.mock.calls.map(([, v]) => `${v.page}@${v.asOf ?? "live"}`);
-  return { channel, board, fetchPage, asked, client };
+  /** The pages asked for, in order, by their keys ("newest" is page 1). */
+  const asked = () => fetchPage.mock.calls.map(([, c]) => cursorKey(c));
+  const reads = (cursor: BoardCursor | null) =>
+    asked().filter((k) => k === cursorKey(cursor)).length;
+  return {
+    channel,
+    board,
+    fetchPage,
+    asked,
+    reads,
+    client,
+    session,
+  };
 }
+
+const shownIds = (board: { result: { current: { orders: AdminOrder[] } } }) =>
+  board.result.current.orders.map((o) => o.id);
 
 afterEach(() => vi.useRealTimers());
 
 describe("useShopOrders", () => {
   it("shows the server's page at once, without fetching it", () => {
-    const { board, asked } = setup();
-    expect(board.result.current.orders.map((o) => o.id)).toEqual(["p1"]);
+    const { board, reads } = setup();
+    expect(shownIds(board)[0]).toBe(firstId(1));
     expect(board.result.current.total).toBe(35);
+    expect(board.result.current.first).toBe(1);
     expect(board.result.current.connection).toBe("connecting");
-    // Only the page after it, fetched ahead.
-    expect(asked()).not.toContain("1@live");
+    expect(reads(null)).toBe(0);
   });
 
-  it("fetches the next page ahead, pinned at page 1's newest order", async () => {
-    const { asked } = setup();
-    await waitFor(() => expect(asked()).toContain(`2@${newestOnPage1}`));
+  it("fetches Next ahead: the orders paid before page 1's last one", async () => {
+    const { reads } = setup();
+    await waitFor(() => expect(reads(page2)).toBe(1));
+  });
+
+  it("offers Previous and Next, and Previous from page 2 is page 1", async () => {
+    const { board } = setup();
+    expect(board.result.current.newerPage).toBeNull();
+    expect(board.result.current.olderPage).toEqual({ to: page2 });
+
+    board.rerender({ cursor: page2 });
+    await waitFor(() => expect(board.result.current.first).toBe(11));
+    expect(board.result.current.newerPage).toEqual({ to: null });
+    expect(board.result.current.olderPage).toEqual({ to: page3 });
   });
 
   it("refetches the page on screen on joining and on each ping", async () => {
-    const fetchPage = vi.fn<FetchPage>(async (_shop, view) =>
-      view.page === 1
-        ? { ...pageData(1), orders: [order("p1", "confirmed")] }
-        : pageData(view.page),
+    const fetchPage = vi.fn<FetchPage>(async (_shop, cursor) =>
+      servePaidPage(withFirst("confirmed"), cursor),
     );
-    const { board, channel, asked } = setup(fetchPage);
+    const { board, channel, reads } = setup(fetchPage);
 
     act(() => channel.handlers!.onConnection(true));
     await waitFor(() =>
       expect(board.result.current.orders[0]!.status).toBe("confirmed"),
     );
     expect(board.result.current.connection).toBe("live");
-    const before = asked().filter((v) => v === "1@live").length;
+    const before = reads(null);
 
     act(() => channel.handlers!.onChanged());
-    await waitFor(() =>
-      expect(asked().filter((v) => v === "1@live").length).toBe(before + 1),
-    );
+    await waitFor(() => expect(reads(null)).toBe(before + 1));
   });
 
   // The same server answer can be mounted again minutes later
   // (Back from another page). It must not pass for fresh.
   it("reads the page again at once when the server's read is old", async () => {
     const fiveMinutesAgo = new Date(Date.now() - 5 * 60_000).toISOString();
-    const { asked } = setup(undefined, {
+    const { reads } = setup(undefined, {
       ...onPage1,
       openedAt: fiveMinutesAgo,
     });
-    await waitFor(() => expect(asked()).toContain("1@live"));
+    await waitFor(() => expect(reads(null)).toBe(1));
   });
 
   // A busy shop pings several times a second.
   it("spaces pings out: a burst is one refetch now and one a second later", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    const { channel, asked } = setup();
-    const page1Reads = () => asked().filter((v) => v === "1@live").length;
+    const { channel, reads } = setup();
 
     act(() => {
       for (let i = 0; i < 5; i += 1) channel.handlers!.onChanged();
     });
-    await waitFor(() => expect(page1Reads()).toBe(1));
+    await waitFor(() => expect(reads(null)).toBe(1));
     await act(() => vi.advanceTimersByTimeAsync(PING_SPACING_MS - 200));
-    expect(page1Reads()).toBe(1);
+    expect(reads(null)).toBe(1);
     await act(() => vi.advanceTimersByTimeAsync(400));
-    await waitFor(() => expect(page1Reads()).toBe(2));
+    await waitFor(() => expect(reads(null)).toBe(2));
     // Nothing more is waiting.
     await act(() => vi.advanceTimersByTimeAsync(PING_SPACING_MS * 3));
-    expect(page1Reads()).toBe(2);
+    expect(reads(null)).toBe(2);
   });
 
   // Found in a code review: a read slower than the spacing was restarted
   // by every later ping, so on a slow connection none ever landed.
   it("lets a slow read land: later pings wait for it, then ask once more", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    const answers: ((page: BoardPage) => void)[] = [];
+    const answers: ((page: PaidPage) => void)[] = [];
     const signals: AbortSignal[] = [];
-    const fetchPage = vi.fn<FetchPage>((_shop, view, signal) => {
-      if (view.page !== 1) return new Promise(() => {});
+    const fetchPage = vi.fn<FetchPage>((_shop, cursor, signal) => {
+      if (cursor) return new Promise(() => {});
       if (signal) signals.push(signal);
       return new Promise((resolve) => answers.push(resolve));
     });
@@ -186,7 +211,7 @@ describe("useShopOrders", () => {
 
     // It lands, and the pings that came meanwhile get one read of their own.
     await act(async () =>
-      answers[0]!({ ...pageData(1), orders: [order("p1", "confirmed")] }),
+      answers[0]!(servePaidPage(withFirst("confirmed"), null)),
     );
     await waitFor(() =>
       expect(board.result.current.orders[0]!.status).toBe("confirmed"),
@@ -197,8 +222,8 @@ describe("useShopOrders", () => {
 
   it("hands each read a signal, aborted when the read is dropped", async () => {
     const signals: AbortSignal[] = [];
-    const fetchPage = vi.fn<FetchPage>((_shop, view, signal) => {
-      if (view.page === 1 && signal) signals.push(signal);
+    const fetchPage = vi.fn<FetchPage>((_shop, cursor, signal) => {
+      if (!cursor && signal) signals.push(signal);
       return new Promise(() => {}); // never answers
     });
     const { channel, client } = setup(fetchPage);
@@ -212,92 +237,165 @@ describe("useShopOrders", () => {
 
   it("changes page from the URL, keeping the old page on screen meanwhile", async () => {
     let deliver: () => void = () => {};
-    const fetchPage = vi.fn<FetchPage>((_shop, view) =>
-      view.page === 3
+    const fetchPage = vi.fn<FetchPage>((_shop, cursor) =>
+      cursorKey(cursor) === cursorKey(page3)
         ? new Promise((resolve) => {
-            deliver = () => resolve(pageData(3));
+            deliver = () => resolve(servePaidPage(all, page3));
           })
-        : Promise.resolve(pageData(view.page)),
+        : Promise.resolve(servePaidPage(all, cursor)),
     );
-    const { board, asked } = setup(fetchPage);
+    const { board, reads } = setup(fetchPage);
 
-    board.rerender({ page: 3 });
-    // Pinned at the newest order page 1 showed, as page 2 would be.
-    await waitFor(() => expect(asked()).toContain(`3@${newestOnPage1}`));
-    expect(board.result.current.view.page).toBe(3);
+    board.rerender({ cursor: page3 });
+    await waitFor(() => expect(reads(page3)).toBe(1));
+    expect(board.result.current.view).toEqual(page3);
     expect(board.result.current.changingPage).toBe(true);
-    expect(board.result.current.orders.map((o) => o.id)).toEqual(["p1"]);
+    expect(shownIds(board)[0]).toBe(firstId(1));
 
     await act(async () => deliver());
-    await waitFor(() =>
-      expect(board.result.current.orders.map((o) => o.id)).toEqual(["p3"]),
-    );
+    await waitFor(() => expect(shownIds(board)[0]).toBe(firstId(3)));
     expect(board.result.current.changingPage).toBe(false);
+    expect(board.result.current.first).toBe(21);
   });
 
-  it("keeps the pin between later pages; page 1 is live again", async () => {
+  it("page 1 is live again when the URL goes back to it", async () => {
     const onPage3: InitialBoard = {
-      view: { page: 3, asOf: openedAt },
-      data: pageData(3),
+      cursor: page3,
+      data: servePaidPage(all, page3),
       openedAt,
     };
-    const { board, asked } = setup(undefined, onPage3);
+    const { board, reads } = setup(undefined, onPage3);
 
-    board.rerender({ page: 2 });
-    await waitFor(() => expect(asked()).toContain(`2@${openedAt}`));
-    board.rerender({ page: 1 });
-    await waitFor(() => expect(asked()).toContain("1@live"));
-    expect(board.result.current.view).toEqual({ page: 1, asOf: null });
+    board.rerender({ cursor: null });
+    await waitFor(() => expect(reads(null)).toBe(1));
+    expect(board.result.current.view).toBeNull();
+    expect(board.result.current.newer).toBe(0);
   });
 
   it("never shows the server's first read again once the cache let it go", async () => {
-    const fetchPage = vi.fn<FetchPage>(async (_shop, view) =>
-      view.page === 1
-        ? { ...pageData(1), orders: [order("p1", "packed")] }
-        : pageData(view.page),
+    const fetchPage = vi.fn<FetchPage>(async (_shop, cursor) =>
+      servePaidPage(withFirst("packed"), cursor),
     );
-    const { board, asked, client } = setup(fetchPage);
+    const { board, reads, client } = setup(fetchPage);
 
-    board.rerender({ page: 2 });
-    await waitFor(() =>
-      expect(board.result.current.orders.map((o) => o.id)).toEqual(["p2"]),
-    );
+    board.rerender({ cursor: page2 });
+    await waitFor(() => expect(shownIds(board)[0]).toBe(firstId(2)));
     // Page 1's cache entry is collected (5 minutes unused, by default).
-    client.removeQueries({ queryKey: [...shopOrdersKey(shopId), 1, null] });
-    const before = asked().filter((v) => v === "1@live").length;
+    client.removeQueries({ queryKey: pageKey(shopId, null) });
+    const before = reads(null);
 
-    board.rerender({ page: 1 });
+    board.rerender({ cursor: null });
     // The page is read again, not rebuilt from the minutes-old first read.
-    await waitFor(() =>
-      expect(asked().filter((v) => v === "1@live").length).toBe(before + 1),
-    );
+    await waitFor(() => expect(reads(null)).toBe(before + 1));
     await waitFor(() =>
       expect(board.result.current.orders[0]!.status).toBe("packed"),
     );
   });
 
-  it("counts new orders on a pinned page instead of moving its rows", () => {
+  it("counts unrefunded arrivals since page 1, without moving the rows", async () => {
+    let current = all;
+    const fetchPage = vi.fn<FetchPage>(async (_shop, cursor) =>
+      servePaidPage(current, cursor),
+    );
+    const { board, client } = setup(fetchPage);
+
+    board.rerender({ cursor: page2 });
+    await waitFor(() => expect(shownIds(board)[0]).toBe(firstId(2)));
+    expect(board.result.current.newer).toBe(0);
+
+    // Two new orders; a capture recorded late with an older paid time (it
+    // arrived: counted); a replaced checkout's late payment, refunded at
+    // once (not counted).
+    const [late] = manyOrders(1, 0.5);
+    current = [
+      ...manyOrders(2, -2),
+      { ...manyOrders(1, -3)[0]!, status: "cancelled", refund: "replaced" },
+      late!,
+      ...all,
+    ];
+    await act(() =>
+      client.invalidateQueries({ queryKey: shopOrdersKey(shopId) }),
+    );
+    await waitFor(() => expect(board.result.current.newer).toBe(3));
+    // The same rows; only their place in the list moved along.
+    expect(shownIds(board)[0]).toBe(firstId(2));
+  });
+
+  it("counts from the server's read when a later page is opened directly", async () => {
     const onPage2: InitialBoard = {
-      view: { page: 2, asOf: openedAt },
-      data: pageData(2, { newer: 2 }),
-      openedAt,
+      cursor: page2,
+      data: servePaidPage(all, page2),
+      openedAt: new Date(Date.now() - 60_000).toISOString(),
     };
-    const { board } = setup(undefined, onPage2);
-    expect(board.result.current.newer).toBe(2);
-    expect(board.result.current.orders.map((o) => o.id)).toEqual(["p2"]);
+    const fetchPage = vi.fn<FetchPage>(async (_shop, cursor) =>
+      servePaidPage([...manyOrders(1, -1), ...all], cursor),
+    );
+    const { board } = setup(fetchPage, onPage2);
+    await waitFor(() => expect(board.result.current.newer).toBe(1));
+  });
+
+  it("counts nothing on page 1", async () => {
+    const fetchPage = vi.fn<FetchPage>(async (_shop, cursor) =>
+      servePaidPage([...manyOrders(2, -2), ...all], cursor),
+    );
+    const { board, channel, reads } = setup(fetchPage);
+    act(() => channel.handlers!.onChanged());
+    await waitFor(() => expect(reads(null)).toBe(1));
+    await waitFor(() => expect(board.result.current.total).toBe(37));
+    expect(board.result.current.newer).toBe(0);
+  });
+
+  it("lists a new order page 1 doesn't show: a payment recorded late", async () => {
+    let current = all;
+    const fetchPage = vi.fn<FetchPage>(async (_shop, cursor) =>
+      servePaidPage(current, cursor),
+    );
+    const { board, client } = setup(fetchPage);
+    // The usual day: every new order is among the page's rows.
+    expect(board.result.current.waiting).toEqual({ orders: [], more: false });
+
+    // Paid hours ago, so it sorts on page 3; recorded just now, still New.
+    const late: AdminOrder = { ...all[25]!, status: "placed" };
+    current = all.map((o) => (o.id === late.id ? late : o));
+    await act(() =>
+      client.invalidateQueries({ queryKey: shopOrdersKey(shopId) }),
+    );
+    await waitFor(() =>
+      expect(board.result.current.waiting.orders.map((o) => o.id)).toEqual([
+        late.id,
+      ]),
+    );
+    expect(shownIds(board)).not.toContain(late.id);
+
+    // A later page is for older orders: it doesn't list it.
+    board.rerender({ cursor: page2 });
+    await waitFor(() => expect(shownIds(board)[0]).toBe(firstId(2)));
+    expect(board.result.current.waiting.orders).toEqual([]);
+  });
+
+  it("says when a Previous page has reached the newest orders", () => {
+    const top: BoardCursor = {
+      dir: "after",
+      paidAt: all[4]!.paidAt!,
+      id: all[4]!.id,
+    };
+    const { board } = setup(undefined, {
+      cursor: top,
+      data: servePaidPage(all, top),
+      openedAt,
+    });
+    expect(board.result.current.atTop).toBe(true);
   });
 
   it("asks every 30 s while the connection is down", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    const { channel, board, asked } = setup();
+    const { channel, board, reads } = setup();
 
     act(() => channel.handlers!.onConnection(false));
     expect(board.result.current.connection).toBe("offline");
-    const before = asked().filter((v) => v === "1@live").length;
+    const before = reads(null);
     await act(() => vi.advanceTimersByTimeAsync(FALLBACK_INTERVAL_MS + 100));
-    expect(asked().filter((v) => v === "1@live").length).toBeGreaterThan(
-      before,
-    );
+    expect(reads(null)).toBeGreaterThan(before);
   });
 
   it("keeps the orders on screen when a refetch fails", async () => {
@@ -312,26 +410,25 @@ describe("useShopOrders", () => {
       timeout: 3000,
     });
     expect(board.result.current.failed).toBe(false);
-    expect(board.result.current.orders.map((o) => o.id)).toEqual(["p1"]);
+    expect(shownIds(board)[0]).toBe(firstId(1));
   });
 
   it("says a page failed when it never loaded, and tries again", async () => {
     let fail = true;
-    const fetchPage = vi.fn<FetchPage>(async (_shop, view) => {
-      if (view.page === 4 && fail) throw new Error("orders read failed (500)");
-      return pageData(view.page);
+    const fetchPage = vi.fn<FetchPage>(async (_shop, cursor) => {
+      if (cursorKey(cursor) === cursorKey(page3) && fail)
+        throw new Error("orders read failed (500)");
+      return servePaidPage(all, cursor);
     });
     const { board } = setup(fetchPage);
 
-    board.rerender({ page: 4 });
+    board.rerender({ cursor: page3 });
     await waitFor(() => expect(board.result.current.failed).toBe(true), {
       timeout: 3000,
     });
     fail = false;
     act(() => board.result.current.refresh());
-    await waitFor(() =>
-      expect(board.result.current.orders.map((o) => o.id)).toEqual(["p4"]),
-    );
+    await waitFor(() => expect(shownIds(board)[0]).toBe(firstId(3)));
     expect(board.result.current.failed).toBe(false);
   });
 
@@ -339,5 +436,68 @@ describe("useShopOrders", () => {
     const { board, channel } = setup();
     board.unmount();
     expect(channel.unsubscribed).toBe(true);
+  });
+});
+
+// Signing out happens in one tab; the board in another kept showing
+// customers' names, phones and addresses until its next read, which an
+// idle tab never made.
+describe("useShopOrders, when the session ends in another tab", () => {
+  it("puts the orders away and drops them from the cache", async () => {
+    const { board, session, client } = setup();
+    session.has = false;
+    act(() => session.check!());
+
+    await waitFor(() => expect(board.result.current.signedOut).toBe(true));
+    expect(board.result.current.orders).toEqual([]);
+    const cached = client
+      .getQueryCache()
+      .findAll({ queryKey: shopOrdersKey(shopId) });
+    expect(cached.every((query) => query.state.data === undefined)).toBe(true);
+  });
+
+  it("stops reading: a ping afterwards asks the database nothing", async () => {
+    const { board, session, channel, fetchPage } = setup();
+    session.has = false;
+    act(() => session.check!());
+    await waitFor(() => expect(board.result.current.signedOut).toBe(true));
+    const before = fetchPage.mock.calls.length;
+
+    act(() => channel.handlers!.onChanged());
+    await new Promise((done) => setTimeout(done, PING_SPACING_MS + 100));
+    expect(fetchPage.mock.calls.length).toBe(before);
+    expect(board.result.current.orders).toEqual([]);
+  });
+
+  // The hint can come from anything that posts on the channel, or from a
+  // tab that opened the sign-in page while still signed in: only the
+  // session itself decides.
+  it.each([
+    ["still signed in", true],
+    ["it can't tell", null],
+  ])("keeps the orders when %s", async (_, has) => {
+    const { board, session } = setup();
+    session.has = has;
+    act(() => session.check!());
+    await act(() => Promise.resolve());
+
+    expect(board.result.current.signedOut).toBe(false);
+    expect(shownIds(board)[0]).toBe(firstId(1));
+  });
+
+  // Next.js keeps a page you leave and shows it again on Back, its
+  // effects run again: signed out in this tab meanwhile, the board must
+  // not come back with the orders.
+  it("checks each time it's shown, and puts the orders away if signed out", async () => {
+    const { board } = setup(undefined, undefined, false);
+    await waitFor(() => expect(board.result.current.signedOut).toBe(true));
+    expect(board.result.current.orders).toEqual([]);
+  });
+
+  it("stops watching when the board closes", () => {
+    const { board, session } = setup();
+    expect(session.check).not.toBeNull();
+    board.unmount();
+    expect(session.check).toBeNull();
   });
 });

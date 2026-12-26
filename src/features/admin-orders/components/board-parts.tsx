@@ -2,7 +2,7 @@
 
 // The orders board's smaller pieces, from props only (OrdersBoard wires
 // them): the status line above the table, the states that replace the
-// table (a page that failed, the session ended, a link past the last page,
+// table (a page that failed, the session ended, a link past the oldest order,
 // the loading outline), and a link the board handles itself.
 import { AlertCircle, Inbox, LogIn } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -40,17 +40,20 @@ export type BoardStatusProps = {
   updateFailed: boolean;
   checking: boolean;
   onCheckNow: () => void;
-  /** Orders placed since a pinned page opened (0 on page 1). */
+  /** Orders that came in since the owner left page 1 (0 on page 1). */
   newer: number;
   newestHref: string;
   onShowNewest: () => void;
+  /** New orders this page doesn't show are listed under the status line. */
+  waitingElsewhere: boolean;
 };
 
 /**
  * How fresh the page is: "Connecting…", "Live…", or "Not connected.
  * Checking every 30 seconds." with "Check now"; "Couldn't check for new
- * orders." when a refetch failed; on a pinned page, how many orders came
- * in since, with "Show newest". A polite live region.
+ * orders." when a refetch failed; on a later page, how many orders came
+ * in since, with "Show newest"; and, for screen readers, that new orders
+ * are listed above the table. A polite live region.
  */
 export function BoardStatus(props: BoardStatusProps) {
   const t = useTranslations("AdminOrders");
@@ -99,6 +102,11 @@ export function BoardStatus(props: BoardStatusProps) {
             {t("showNewest")}
           </PageLink>
         </p>
+      )}
+      {/* The list itself (WaitingOrders) isn't a live region: this line,
+          for screen readers only, is how its arrival is announced. */}
+      {props.waitingElsewhere && (
+        <p className="sr-only">{t("waiting.announce")}</p>
       )}
     </div>
   );
@@ -157,27 +165,21 @@ export function SignedOut({ returnTo }: { returnTo: string }) {
   );
 }
 
-/** A link past the last page: say so, and offer the last page. */
-export function PastTheEnd({
-  count,
-  href,
-  onGo,
-}: {
-  /** How many pages there are (the last one). */
-  count: number;
-  href: string;
-  onGo: () => void;
-}) {
+/**
+ * A link past the oldest order (an old or hand-edited link): say so, and
+ * offer the newest orders.
+ */
+export function PastTheEnd({ href, onGo }: { href: string; onGo: () => void }) {
   const t = useTranslations("AdminOrders");
   return (
     <EmptyState
       icon={<Inbox />}
       title={t("pastEndTitle")}
-      description={t("pastEndDescription", { count })}
+      description={t("pastEndDescription")}
       action={
         <Button asChild variant="outline">
           <PageLink href={href} onGo={onGo}>
-            {t("lastPage", { page: count })}
+            {t("backToNewest")}
           </PageLink>
         </Button>
       }

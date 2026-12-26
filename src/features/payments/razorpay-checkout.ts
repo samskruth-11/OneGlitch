@@ -17,7 +17,11 @@
 // A failed attempt inside the window isn't an ending: Razorpay shows it and
 // lets the shopper try again there, on the same Razorpay order.
 // The shopper's name and mobile are passed as `prefill`, so they don't type
-// them again; Razorpay needs the mobile for UPI anyway.
+// them again; Razorpay needs the mobile for UPI anyway. `timeout` (seconds,
+// Standard Checkout's option, read 24 Dec 2026) closes the window when the
+// server's hold on the cart's order ends; Razorpay's docs warn a background
+// tab can pause that timer, which the server's 15-minute margin covers in
+// part (DECISIONS 2026-12-24, "One checkout per cart").
 
 export const CHECKOUT_SCRIPT_URL =
   "https://checkout.razorpay.com/v1/checkout.js";
@@ -31,6 +35,8 @@ type RazorpayOptions = {
   description: string;
   order_id: string;
   prefill: { name: string; contact: string };
+  /** Seconds until the window can't be used any more (Checkout's option). */
+  timeout: number;
   handler: (response: {
     razorpay_payment_id: string;
     razorpay_order_id: string;
@@ -87,6 +93,12 @@ export type PaymentDetails = {
   /** One line under it, in the page's language. */
   description: string;
   customer: { name: string; phone: string };
+  /**
+   * How long the window may stay open, in seconds: the server's number
+   * (PAYMENT_WINDOW_SECONDS). The server keeps the cart's order from being
+   * replaced for that long, so the window must not outlive it.
+   */
+  timeoutSeconds: number;
 };
 
 export type PaymentEnding =
@@ -125,6 +137,7 @@ export async function payWithRazorpay(
           name: details.customer.name,
           contact: `+91${details.customer.phone}`,
         },
+        timeout: details.timeoutSeconds,
         handler: (response) =>
           resolve({
             kind: "paid",

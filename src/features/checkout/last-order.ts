@@ -12,7 +12,8 @@
 
 import { viewTokenSchema } from "@/features/orders/order-status";
 
-const PREFIX = "thela-last-order:";
+/** sessionStorage key, followed by the shop's slug. */
+export const LAST_ORDER_PREFIX = "thela-last-order:";
 
 type TokenStorage = Pick<Storage, "getItem" | "setItem">;
 
@@ -22,7 +23,7 @@ export function saveLastOrder(
   storage: TokenStorage | null = sessionStorageOrNull(),
 ): void {
   try {
-    storage?.setItem(PREFIX + shop, viewToken);
+    storage?.setItem(LAST_ORDER_PREFIX + shop, viewToken);
   } catch {
     // Full or blocked: no link later, nothing else lost.
   }
@@ -35,7 +36,9 @@ export function lastOrderToken(
 ): string | null {
   try {
     // Checked like any input: the value goes into a link.
-    const token = viewTokenSchema.safeParse(storage?.getItem(PREFIX + shop));
+    const token = viewTokenSchema.safeParse(
+      storage?.getItem(LAST_ORDER_PREFIX + shop),
+    );
     return token.success ? token.data : null;
   } catch {
     return null;

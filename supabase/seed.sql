@@ -28,13 +28,13 @@ join public.shops s on s.slug = v.shop_slug
 on conflict (shop_id, slug) do nothing;
 
 -- A few products are out of stock on purpose, to show the "Out of stock" label.
--- image_path follows one convention, <shop-slug>/<product-slug>.avif inside the
+-- image_path follows one convention, <shop-slug>/<product-slug>.webp inside the
 -- product-images Storage bucket; `npm run images:upload` puts the photos at
 -- exactly those paths (Step 20).
 insert into public.products
   (shop_id, category_id, slug, name, description, price_paise, in_stock, image_path)
 select s.id, c.id, v.slug, v.name::jsonb, v.description::jsonb, v.price_paise, v.in_stock,
-       v.shop_slug || '/' || v.slug || '.avif'
+       v.shop_slug || '/' || v.slug || '.webp'
 from (values
   -- Kesari Oven (bakery)
   ('kesari-oven', 'breads', 'ladi-pav-6', '{"en": "Ladi pav (6 pcs)"}',

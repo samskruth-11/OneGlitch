@@ -14,6 +14,7 @@ const row = {
   totalPaise: 13000,
   payment: "created",
   delivery: "placed",
+  refund: null,
   updatedAt: "2026-12-11T14:57:27.685985+00:00",
   lines: [
     { name: { en: "Milk bread", kn: "ಹಾಲು ಬ್ರೆಡ್" }, quantity: 2 },
@@ -107,6 +108,31 @@ describe("orderProgress", () => {
     expect(
       orderProgress(status({ payment: "paid", delivery: "cancelled" })),
     ).toEqual({ kind: "cancelled" });
+  });
+
+  it("says why a cancelled order's payment was refunded", () => {
+    const cancelled = { payment: "paid", delivery: "cancelled" } as const;
+    expect(
+      orderProgress(status({ ...cancelled, refund: "cancelled" })),
+    ).toEqual({ kind: "refunded" });
+    expect(orderProgress(status({ ...cancelled, refund: "replaced" }))).toEqual(
+      { kind: "replaced" },
+    );
+    expect(orderProgress(status({ ...cancelled, refund: null }))).toEqual({
+      kind: "cancelled",
+    });
+  });
+
+  it("reads a refund reason from the server, and none as not refunded", () => {
+    const parse = (refund: unknown) =>
+      orderStatusSchema.parse({ ...row, refund }).refund;
+    expect(parse("replaced")).toBe("replaced");
+    expect(parse(null)).toBeNull();
+    // An answer from before the column: the key is missing.
+    expect(
+      orderStatusSchema.parse({ ...row, refund: undefined }).refund,
+    ).toBeUndefined();
+    expect(() => parse("lost")).toThrow();
   });
 
   it("says the payment failed only while the shop hasn't moved the order", () => {

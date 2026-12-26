@@ -1,31 +1,53 @@
 "use client";
 
-// Keeping the page of the orders board on screen current (pages of 10).
+// Keeping the page of the orders board on screen current (pages of 10,
+// newest paid first, keyset paging: board-cursor.ts).
 //
 // useShopOrders, in order:
 //   1. The page arrives with the page the server read (`initial`, for the
-//      URL's ?page=), shown at once; it counts as fresh for 10 s.
-//   2. `page` comes from the URL. When it changes (a page link, Back,
-//      Forward), the view becomes { page, asOf }: anchorFor pins pages 2+
-//      so new orders don't shift them (order-pages.ts). Each view is its
-//      own query; the previous page stays on screen, dimmed, until the
-//      next one arrives (placeholderData), and the page after the current
-//      one is fetched ahead, so "Next" is usually instant.
+//      URL's cursor), shown at once; it counts as fresh for 10 s.
+//   2. `cursor` comes from the URL. When it changes (Next, Previous, Back,
+//      Forward), the view follows. Each view is its own query; the previous
+//      page stays on screen, with a bar, until the next one arrives
+//      (placeholderData), and the pages either side are fetched ahead, so
+//      Next and Previous are usually instant. A later page is anchored to
+//      an order, so new orders never shift its rows.
 //   3. The hook joins the shop's private Realtime topic. Each successful
 //      join (a rejoin too) and each "changed" ping refetches the page on
 //      screen (other cached pages are marked stale and refetch when shown);
 //      pings in a burst share one refetch a second (PING_SPACING_MS).
-//      On page 1 a new order appears on top; on a pinned page the rows stay
-//      and `newer` counts what arrived since.
+//      On page 1 a new order appears on top; on a later page the rows stay
+//      and `newer` counts arrivals: the shop's unrefunded paid orders
+//      (total minus refunded, read with every page) now, minus the same
+//      number when the owner left page 1 (`seenUnrefunded`). It doesn't
+//      depend on paid times, so a capture recorded late still counts; a
+//      late capture refunded at once doesn't. A Previous page that has
+//      reached the newest orders says `atTop`: the board shows page 1.
 //   4. While not connected it refetches every 30 s, and when the owner
 //      comes back to the tab or the network returns.
 //   5. While a move is saving (use-move-delivery.ts, optimistic), no
-//      refetch starts: it would read the row before the move commits and
-//      flip it back on screen. Requests made meanwhile are held, and one
-//      refetch runs once every move has settled.
+//      read starts: it would read the row before the move commits and
+//      flip it back on screen. That includes a page change: the page query
+//      is switched off while saving, so going back to a cached page (or
+//      on to a new one) shows what's cached, or the page before, until
+//      every move has settled; then the reads run. Refreshes asked for
+//      meanwhile are held, and one runs once every move has settled.
 //   6. If a read is refused because nobody is signed in any more
 //      (SessionEnded, orders-api.ts), `signedOut` is set: the board hides
 //      the orders and offers "Sign in again"; nothing is retried or polled.
+//   7. Signing out in another tab doesn't wait for a read: when another
+//      tab says so, when this one is shown or focused again
+//      (session-hint.ts), and each time the board itself is shown (Back
+//      to a page Next.js kept), the hook asks the browser's own copy of
+//      the session. None → the
+//      same `signedOut`, the shop's pages are dropped from the cache, and
+//      no read starts again. "Can't tell" changes nothing.
+//   8. The read of page 1 also brings the shop's paid orders still "New",
+//      wherever they sort. `waiting` is the ones page 1 doesn't show
+//      (waiting-orders.ts): an order whose payment was recorded late
+//      sorts by its real paid time, pages down, and this is where the
+//      owner sees it. It is kept current by the same refetches as the
+//      rows, and a move changes it with them. Empty on later pages.
 // What can go wrong: a refetch fails → the orders on screen stay, and
 // `updateFailed` lets the board say so with a "Check now" button. A page
 // that never loaded fails → `failed`, with "Try again".
@@ -35,9 +57,10 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { anchorFor, pageCount } from "./order-pages";
-import { type BoardPage, type PageRequest, SessionEnded } from "./orders-api";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type BoardCursor, cursorKey, pageTargets } from "./board-cursor";
+import type { PaidPage } from "./board-read";
+import { SessionEnded } from "./orders-api";
 import {
   type InitialBoard,
   type ShopOrdersDeps,
@@ -46,11 +69,17 @@ import {
   realShopOrdersDeps,
   shopOrdersKey,
 } from "./shop-orders-deps";
+import { type WaitingElsewhere, waitingElsewhere } from "./waiting-orders";
 
 export const FALLBACK_INTERVAL_MS = 30_000;
 /** At most one refresh from Realtime pings in this long. */
 export const PING_SPACING_MS = 1_000;
 const FRESH_FOR_MS = 10_000;
+
+const NONE_WAITING: WaitingElsewhere = { orders: [], more: false };
+
+/** The shop's paid orders that weren't refunded, as a page read them. */
+const unrefunded = (page: PaidPage) => page.total - page.refunded;
 
 export type Connection = "connecting" | "live" | "offline";
 
@@ -58,8 +87,8 @@ type Options = {
   shopId: string;
   /** The shop's Realtime topic ('shop:<id>', from the server). */
   topic: string;
-  /** The page in the URL. */
-  page: number;
+  /** The page in the URL: null for page 1. */
+  cursor: BoardCursor | null;
   initial: InitialBoard;
   deps?: ShopOrdersDeps;
 };
@@ -67,7 +96,7 @@ type Options = {
 export function useShopOrders({
   shopId,
   topic,
-  page,
+  cursor,
   initial,
   deps = realShopOrdersDeps,
 }: Options) {
@@ -80,35 +109,60 @@ export function useShopOrders({
     [queryClient, shopId],
   );
 
-  // Step 2: the view follows the URL's page. Set while rendering (React's
+  // Step 2: the view follows the URL's cursor. Set while rendering (React's
   // "adjust state when a prop changes"), so the new page's query starts in
-  // this same render, with the page 1 it's leaving still in the cache.
-  const [view, setView] = useState<PageRequest>(initial.view);
-  const viewFor = useCallback(
-    (to: number, from: PageRequest): PageRequest => {
-      const shown = queryClient.getQueryData<BoardPage>(pageKey(shopId, from));
-      const newestOnPage = shown?.orders[0]?.placedAt ?? null;
-      return {
-        page: to,
-        asOf: anchorFor(to, { ...from, newestOnPage }, initial.openedAt),
-      };
-    },
-    [queryClient, shopId, initial.openedAt],
+  // this same render, with the page it's leaving still in the cache.
+  const [view, setView] = useState<BoardCursor | null>(initial.cursor);
+  // The shop's unrefunded paid orders when the owner left page 1, for
+  // "N new orders" on later pages. A later page opened directly takes the
+  // server's read of it; so does one reached when page 1 wasn't cached any
+  // more (its first read, below).
+  const [seenUnrefunded, setSeenUnrefunded] = useState<number | null>(
+    initial.cursor ? unrefunded(initial.data) : null,
   );
   // The server's read seeds the first view only. Once the board has left
   // it, that read is minutes old: if the cache has since dropped the entry
   // (5 minutes unused), coming back must read the page again, not rebuild
   // it from the first read as if it were fresh.
   const [leftFirstView, setLeftFirstView] = useState(false);
-  if (page !== view.page) {
-    setView(viewFor(page, view));
+  if (cursorKey(cursor) !== cursorKey(view)) {
+    if (!cursor) setSeenUnrefunded(null);
+    else if (!view) {
+      const page1 = queryClient.getQueryData<PaidPage>(pageKey(shopId, null));
+      setSeenUnrefunded(page1 ? unrefunded(page1) : null);
+    }
+    setView(cursor);
     if (!leftFirstView) setLeftFirstView(true);
   }
 
+  // Step 7: the session ended in another tab (or while this one slept).
+  const [endedElsewhere, setEndedElsewhere] = useState(false);
+  const { hasSession, watchSession } = deps;
+  useEffect(() => {
+    let watching = true;
+    const check = () => {
+      void hasSession().then((has) => {
+        if (!watching || has !== false) return;
+        setEndedElsewhere(true);
+        // Names, phones and addresses: not kept after the owner has gone.
+        queryClient.removeQueries({ queryKey: shopOrdersKey(shopId) });
+      });
+    };
+    const stop = watchSession(check);
+    // And once each time the board is shown: Next.js keeps a page you
+    // leave, hidden, and shows it again as it was on Back. Signed out in
+    // this tab meanwhile, it must not come back with the orders.
+    check();
+    return () => {
+      watching = false;
+      stop();
+    };
+  }, [hasSession, watchSession, queryClient, shopId]);
+
   const isInitial =
+    !endedElsewhere &&
     !leftFirstView &&
-    view.page === initial.view.page &&
-    view.asOf === initial.view.asOf;
+    cursorKey(view) === cursorKey(initial.cursor);
   const fetchPage = deps.fetchPage;
   const query = useQuery({
     queryKey: pageKey(shopId, view),
@@ -121,7 +175,11 @@ export function useShopOrders({
     // read is minutes old and must be refetched at once, not shown as fresh
     // for another 10 s (the BUGS 2026-12-14 lesson).
     initialDataUpdatedAt: isInitial ? Date.parse(initial.openedAt) : undefined,
-    placeholderData: keepPreviousData,
+    // Signed out: nothing is read again, and no earlier page is held up.
+    // A move saving: no read either (step 5), page changes included; the
+    // query starts again when the moves have settled.
+    enabled: !endedElsewhere && !movesSaving,
+    placeholderData: endedElsewhere ? undefined : keepPreviousData,
     // One quiet retry (a blip), then the board says so with "Try again":
     // the default three, with back-off, kept the owner waiting ~7 s. None
     // when the session has ended: asking again can't help.
@@ -137,8 +195,9 @@ export function useShopOrders({
     refetchOnWindowFocus: () => !moveSavingNow(),
     refetchOnReconnect: () => !moveSavingNow(),
   });
-  // Step 6: nobody is signed in any more. The board puts the orders away.
-  const signedOut = query.error instanceof SessionEnded;
+  // Steps 6 and 7: nobody is signed in any more. The board puts the
+  // orders away.
+  const signedOut = endedElsewhere || query.error instanceof SessionEnded;
 
   // "Bring the page up to date", safe to call at any moment: held while a
   // move is saving (step 5), then run once every move has settled. Marks
@@ -216,40 +275,62 @@ export function useShopOrders({
     };
   }, [subscribe, topic, refreshBoard, refreshAndWait]);
 
-  // Fetch the next page ahead (step 2), once this one is the real thing
-  // (not the previous page held on screen) and nothing is saving.
+  // This page's own data, not the previous page held on screen.
   const data = query.isPlaceholderData ? undefined : query.data;
-  const total = data?.total;
-  const newestShown = data?.orders[0]?.placedAt;
-  useEffect(() => {
-    if (total === undefined || movesSaving) return;
-    if (view.page >= pageCount(total)) return;
-    const next = viewFor(view.page + 1, view);
-    void queryClient.prefetchQuery({
-      queryKey: pageKey(shopId, next),
-      queryFn: ({ signal }) => fetchPage(shopId, next, signal),
-      staleTime: FRESH_FOR_MS,
-    });
-    // newestShown: on page 1 a new order on top changes page 2's pin.
-  }, [
-    total,
-    newestShown,
-    movesSaving,
-    view,
-    viewFor,
-    queryClient,
-    shopId,
-    fetchPage,
-  ]);
+  // Kept while the data is: TanStack Query hands back the same object when
+  // a refetch changed nothing, so the prefetch below doesn't run again.
+  const targets = useMemo(() => (data ? pageTargets(data) : null), [data]);
+  // A later page reached when page 1 wasn't cached any more: its first
+  // read is where "N new orders" counts from (set while rendering, as the
+  // view is above).
+  if (view && seenUnrefunded === null && data) {
+    setSeenUnrefunded(unrefunded(data));
+  }
 
-  const shown = query.data;
+  // Fetch the pages either side ahead (step 2), once this one is the real
+  // thing and nothing is saving. Page 1 needs no fetching ahead: it is
+  // where the owner came from, or the server read it.
+  useEffect(() => {
+    if (movesSaving || !targets) return;
+    for (const to of [targets.older?.to, targets.newer?.to]) {
+      if (!to) continue;
+      void queryClient.prefetchQuery({
+        queryKey: pageKey(shopId, to),
+        queryFn: ({ signal }) => fetchPage(shopId, to, signal),
+        staleTime: FRESH_FOR_MS,
+      });
+    }
+  }, [targets, movesSaving, queryClient, shopId, fetchPage]);
+
+  const shown = signedOut ? undefined : query.data;
+  const total = shown?.total ?? 0;
+  const shownTargets = shown ? pageTargets(shown) : null;
+  // Step 8. From the page on screen (the previous one while the next
+  // loads), so the list and the rows always come from one read.
+  const waiting = useMemo(
+    () =>
+      shown ? waitingElsewhere(shown.waiting, shown.orders) : NONE_WAITING,
+    [shown],
+  );
   return {
     view,
     orders: shown?.orders ?? [],
-    /** Orders up to the pin: "of N", and how many pages there are. */
-    total: shown?.total ?? 0,
-    /** Orders placed since a later page was pinned. */
-    newer: shown?.newer ?? 0,
+    /** On page 1: new orders the page doesn't show (step 8). */
+    waiting,
+    /** The shop's paid orders: "of N". */
+    total,
+    /** The 1-based place of the page's first order. */
+    first: shown?.first ?? 1,
+    /** Previous and Next (null at either end). */
+    newerPage: shownTargets?.newer ?? null,
+    olderPage: shownTargets?.older ?? null,
+    /** Unrefunded orders that arrived since the owner left page 1 (0 on page 1). */
+    newer:
+      view && shown && seenUnrefunded !== null
+        ? Math.max(0, unrefunded(shown) - seenUnrefunded)
+        : 0,
+    /** A Previous page that reached the newest orders: show page 1. */
+    atTop: data?.atTop ?? false,
     /** Nothing to show yet (the first visit to a page, no page before). */
     loading: shown === undefined && query.isPending,
     /** The page on screen is the previous one, while this one loads. */

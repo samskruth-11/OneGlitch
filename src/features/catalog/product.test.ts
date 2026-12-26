@@ -11,6 +11,7 @@ const product = (
   categorySlug: string | null,
   extra: Partial<CatalogueProduct> = {},
 ): CatalogueProduct => ({
+  id: `id-${slug}`,
   slug,
   categorySlug,
   name: { en: slug },

@@ -89,6 +89,34 @@ describe("OrderStatusView", () => {
     ).toBeInTheDocument();
   });
 
+  it("says a replaced checkout was refunded, never that the shop cancelled it", () => {
+    renderView(withStatus({ delivery: "cancelled", refund: "replaced" }));
+    expect(
+      screen.getByRole("heading", { name: "This checkout was replaced" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/A newer checkout took its place/),
+    ).toHaveTextContent("Your newer checkout isn’t affected.");
+    expect(screen.queryByText(/cancelled this order/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Order placed")).not.toBeInTheDocument();
+    const order = screen.getByRole("region", { name: "Your order" });
+    expect(within(order).getByText("Refunded")).toBeInTheDocument();
+  });
+
+  it("says a paid order the shop cancelled was refunded", () => {
+    renderView(withStatus({ delivery: "cancelled", refund: "cancelled" }));
+    expect(
+      screen.getByRole("heading", { name: "This order was cancelled" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /Kesari Oven cancelled this order and refunded your payment/,
+      ),
+    ).toBeInTheDocument();
+    const order = screen.getByRole("region", { name: "Your order" });
+    expect(within(order).getByText("Refunded")).toBeInTheDocument();
+  });
+
   it("lists the lines in the page's language, with the paid total", () => {
     renderView();
     const order = screen.getByRole("region", { name: "Your order" });

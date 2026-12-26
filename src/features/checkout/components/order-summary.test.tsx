@@ -1,7 +1,10 @@
 import { screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { cartView } from "@/features/cart/cart-view";
-import { bakeryProducts as products } from "@/features/cart/test-fixtures";
+import {
+  bakeryProducts as products,
+  idOf,
+} from "@/features/cart/test-fixtures";
 import { renderWithIntl } from "@/features/i18n/test-utils";
 import { OrderSummary } from "./order-summary";
 
@@ -9,8 +12,8 @@ describe("OrderSummary", () => {
   it("lists each ordered line with its quantity and total, then the total", () => {
     const view = cartView(
       [
-        { slug: "ladi-pav", quantity: 2 },
-        { slug: "milk-bread", quantity: 1 },
+        { productId: idOf("ladi-pav"), quantity: 2 },
+        { productId: idOf("milk-bread"), quantity: 1 },
       ],
       products,
     );
@@ -33,9 +36,9 @@ describe("OrderSummary", () => {
   it("shows what's left out, outside the total", () => {
     const view = cartView(
       [
-        { slug: "ladi-pav", quantity: 1 },
-        { slug: "plum-cake", quantity: 1 },
-        { slug: "old-rusk", quantity: 2 },
+        { productId: idOf("ladi-pav"), quantity: 1 },
+        { productId: idOf("plum-cake"), quantity: 1 },
+        { productId: idOf("old-rusk"), quantity: 2 },
       ],
       products,
     );

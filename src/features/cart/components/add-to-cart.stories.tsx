@@ -1,7 +1,10 @@
 import { expect, userEvent } from "storybook/test";
 import preview from "../../../../.storybook/preview";
 import { useCartStore } from "../cart-store";
+import { idOf } from "../test-fixtures";
 import { AddToCart } from "./add-to-cart";
+
+const PAV = idOf("ladi-pav");
 
 // Each story starts from an empty cart (the project-level beforeEach in
 // .storybook/preview.tsx).
@@ -9,7 +12,7 @@ const meta = preview.meta({
   title: "Cart/AddToCart",
   component: AddToCart,
   tags: ["autodocs"],
-  args: { shop: "kesari-oven", slug: "ladi-pav", name: "Ladi pav" },
+  args: { shop: "kesari-oven", productId: PAV, name: "Ladi pav" },
 });
 
 /**
@@ -88,7 +91,7 @@ export const OnThePage = meta.story({
 export const AlreadyInCart = meta.story({
   beforeEach: () => {
     useCartStore.setState({
-      carts: { "kesari-oven": [{ slug: "ladi-pav", quantity: 3 }] },
+      carts: { "kesari-oven": [{ productId: PAV, quantity: 3 }] },
     });
   },
 });

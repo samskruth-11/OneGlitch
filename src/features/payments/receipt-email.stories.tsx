@@ -1,11 +1,11 @@
-// A preview of the receipt email (sent by the webhook, built in
-// supabase/functions/razorpay-webhook/receipt-email.ts): its HTML in a
+// A preview of the receipt email (sent from the email outbox, built in
+// supabase/functions/_shared/email/receipt-email.ts): its HTML in a
 // frame, as an email app would show it. Not a component of the app.
 import preview from "../../../.storybook/preview";
 import {
   type Receipt,
   receiptEmail,
-} from "../../../supabase/functions/razorpay-webhook/receipt-email";
+} from "../../../supabase/functions/_shared/email/receipt-email";
 
 function ReceiptEmailPreview({ receipt }: { receipt: Receipt }) {
   const { html } = receiptEmail(receipt);

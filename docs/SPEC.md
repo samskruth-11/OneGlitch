@@ -38,14 +38,14 @@ Next.js App Router and TypeScript; a token-based design system (light and dark t
 4. Cart: persists across reloads, quantity changes, one cart per shop.
 5. Checkout: name, phone, email for the receipt, delivery address (since 16 Dec 2026 four fields: flat/house, street and area, optional landmark, PIN code; saved as one text, DECISIONS 2026-12-16) (delivery only, no pickup) → server creates the order and a Razorpay order → Razorpay Checkout (test mode) → confirmation page.
 6. Webhook: verifies Razorpay's signature and marks the order paid **exactly once**, even if the webhook arrives twice.
-7. Admin: owner signs in (email magic link), sees orders update live, moves the delivery status (placed → confirmed → packed → out for delivery → delivered / cancelled), adds and edits products with image upload.
+7. Admin: owner signs in (email and password since 12 Dec 2026, DECISIONS 2026-12-12; the plan was a magic link), sees orders update live, moves the delivery status (placed → confirmed → packed → out for delivery → delivered / cancelled), adds and edits products with image upload. Cancelling a paid order refunds it (recorded, not sent through Razorpay's refund API while payments run in test mode) and emails the shopper (DECISIONS 2026-12-24).
 8. Customer order-status page that updates live.
 9. Deployed; CI green.
 
 **Polish (Days 7–8):**
 10. ~~Kannada and Hindi (UI strings and per-locale product names), language switcher; only the active locale's font is loaded.~~ **Dropped 13 Dec 2026: English only, no language choice** (DECISIONS 2026-12-13).
 11. PWA: installable, catalogue browsable offline, offline page for checkout ("you're offline; your cart is saved").
-12. Admin orders table with [10,000] seeded demo orders: virtualised, sortable, filter by status, live updates, keyset pagination. **Changed 14 Dec 2026:** each page shows only 10 orders at a time: pages of 10 with page numbers and a total (offset and an exact count), no virtualiser (DECISIONS 2026-12-14).
+12. Admin orders table with [10,000] seeded demo orders: virtualised, sortable, filter by status, live updates, keyset pagination. **Changed 14 Dec 2026:** each page shows only 10 orders at a time: pages of 10 with page numbers and a total (offset and an exact count), no virtualiser (DECISIONS 2026-12-14). **Changed 24 Dec 2026:** sorted by paid time, newest paid first, in keyset pages of 10 (Newest, Previous, Next) with the range and the total (DECISIONS 2026-12-24).
 13. Optimistic status changes that roll back with a toast on error.
 14. Performance pass with Lighthouse CI budgets enforced on pull requests.
 15. Full Playwright suite on 3 viewports + axe; RLS tests; documentation: README (GIF, architecture diagram, real scores, Storybook link), `docs/ARCHITECTURE.md`, `docs/DESIGN-SYSTEM.md`.
@@ -102,19 +102,19 @@ Route paths above are To confirm (route groups, parallel and intercepting routes
 | `deliveries` | order_id (primary key), shop_id, address, status enum (placed → confirmed → packed → out_for_delivery → delivered / cancelled), updated_at | One per order; delivery only. Members update their shop's. `shop_id` is repeated here (checked against the order) so RLS, the status filter and Realtime's per-shop filter need no join |
 | `webhook_events` | event_id (primary key), type, received_at | Idempotency guard |
 
-Indexes on every foreign key and on `orders(shop_id, created_at desc, id)` (keyset pagination), `deliveries(shop_id, status)`, `products(shop_id, category_id)`. Every table has RLS switched on in the migration that creates it (no policy = no access), so a table is never open to the public API, even for a moment.
+Indexes on every foreign key and on `orders(shop_id, created_at desc, id)` (keyset pagination), `deliveries(shop_id, status)`, `products(shop_id, category_id)`; since 24 Dec 2026 also `orders(shop_id, paid_at desc, id desc) where paid_at is not null` (the orders board), `products(shop_id, id)` (reading a shop's products in batches), `shops(name, slug)` (the landing page's shop rows) and `payments(order_id) where refund_reason is not null` (counting refunded orders). Every table has RLS switched on in the migration that creates it (no policy = no access), so a table is never open to the public API, even for a moment.
 
 **RLS:** anyone can `select` shops, categories and products (out-of-stock ones too: the storefront shows them with an "Out of stock" label). The API roles get only the table grants they need (`select` for the catalogue); this project gives them nothing on new tables by default. Members can `select` orders, payments and order items, `update` deliveries, and `insert`/`update` products only for shops they belong to. Orders are created only on the server (server action using the service-role key in a server-only module). Customers read their order through an unguessable `view_token`, never by id alone.
 
 ## 7. The hard parts (write each up in `docs/DECISIONS.md`)
 1. **Never trust the client's total.** The browser sends product ids and quantities only; the server recomputes the total from database prices.
-2. **Idempotent webhooks.** Verify the HMAC signature on the raw body; insert the event id into `webhook_events`; process only if that insert succeeds. The unique `razorpay_payment_id` is a second guard.
+2. **Idempotent webhooks.** Verify the HMAC signature on the raw body; insert the event id into `webhook_events`; process only if that insert succeeds. The unique `razorpay_payment_id` is a second guard. A capture that matches no order (unknown order, a different amount, a second capture on a paid order) is kept in a review table, not dropped; the paid time is Razorpay's capture time (the event's own time), not when the webhook ran. A capture on an order the shop already cancelled, or on a checkout already replaced, is recorded as paid and refunded at once.
 3. **Webhook vs redirect race.** The customer may return before the webhook lands: show "confirming payment…", flip to "paid" over Realtime when the order's `payments` row turns `paid`.
 4. **Tenant isolation**, proved by a test that signs in as shop A and fails to read or change shop B's orders at the database level.
 5. **Hydration.** The persisted cart exists only in the browser; render it without a flicker or a hydration error.
-6. **Fonts** (was "Indic fonts" until English only, 13 Dec 2026). Two Latin families self-hosted by `next/font`, subset, with metric-matched fallbacks so text doesn't jump; measure LCP before and after (Step 42).
+6. **Fonts** (was "Indic fonts" until English only, 13 Dec 2026). Two Latin families self-hosted by `next/font`, subset, with metric-matched fallbacks so text doesn't jump; measure LCP before and after (Step 42). (Measured 25 Dec 2026 with our fonts and with their files blocked: home 0.9 s against 1.2 s, shop 1.3 s in both, no layout shift either way: the fonts don't hold up the first paint.)
 7. **URL as state** for filters: shareable, back button works.
-8. **10,000 rows:** virtualise, fixed row height, keyset pagination, measure scrolling. (Done in Step 39 with a virtualised table; since 14 Dec 2026 the board shows pages of 10, and the 10,000 rows' cost is in the query: per-row RLS and a measured offset and count.)
+8. **10,000 rows:** virtualise, fixed row height, keyset pagination, measure scrolling. (Done in Step 39 with a virtualised table; since 14 Dec 2026 the board shows pages of 10, and the 10,000 rows' cost is in the query: per-row RLS and a measured offset and count. Since 24 Dec 2026 each page is one index range by paid time, whatever its depth, plus two counts.)
 9. **Optimistic updates** with rollback (TanStack Query `onMutate` / `onError`).
 10. **Static and fresh:** storefronts statically generated and revalidated on demand when a product changes.
 
@@ -124,7 +124,7 @@ Indexes on every foreign key and on `orders(shop_id, created_at desc, id)` (keys
 - **Vitest:** paise maths, Zod schemas, total recomputation, webhook signature check, idempotency (same event twice → one payment).
 - **Database:** RLS tenant-isolation tests.
 - **Playwright** at 375 / 768 / 1280 px: browse → filter → cart → checkout (mocked Razorpay in CI) → order page; admin sign-in → status change. Axe on every main page.
-- **Lighthouse CI budgets (Target):** Performance ≥ 90 on throttled mobile, Accessibility 100, LCP ≤ 2.5 s, CLS ≤ 0.1. Real numbers go in the README.
+- **Lighthouse CI budgets (Target):** Performance ≥ 90 on throttled mobile, Accessibility 100, LCP ≤ 2.5 s, CLS ≤ 0.1. Real numbers go in the README. (Met on all six measured pages, 25 Dec 2026.)
 - **Security:** headers set; no secrets client-side; uploads checked for type and size; `npm audit` clean or explained.
 
 ## 9. Accounts

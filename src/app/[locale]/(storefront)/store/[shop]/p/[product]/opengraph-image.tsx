@@ -8,7 +8,7 @@
 //      request (`ƒ` in the build output; the installed guide says so), so
 //      each step below is kept cheap:
 //      - shop and catalogue come from the same caches as the page;
-//      - the photo is fetched and converted from AVIF once and cached for
+//      - the photo is fetched and converted to JPEG once and cached for
 //        days (loadPhoto; a failure isn't cached, so the next request
 //        tries again, and the image is drawn without the photo meanwhile);
 //      - next/og draws ShareCard as a PNG, which pngToJpeg re-encodes

@@ -1,5 +1,6 @@
 import { expect, fn } from "storybook/test";
 import preview from "../../../../.storybook/preview";
+import { Breadcrumb } from "@/components/ui/breadcrumb";
 import { Button } from "@/components/ui/button";
 import { ProductDetail } from "./product-detail";
 
@@ -9,6 +10,25 @@ function AddToCart() {
     <Button size="lg" className="w-full sm:w-auto" onClick={fn()}>
       Add to cart
     </Button>
+  );
+}
+
+// The page's trail, as the product page builds it.
+function trail(
+  product: string,
+  shop = "Kesari Oven",
+  category: string | null = "Cakes",
+) {
+  return (
+    <Breadcrumb
+      label="Breadcrumb"
+      crumbs={[
+        { label: "All shops", href: "#shops" },
+        { label: shop, href: "#shop" },
+        ...(category ? [{ label: category, href: "#cakes" }] : []),
+      ]}
+      current={product}
+    />
   );
 }
 
@@ -27,15 +47,12 @@ const meta = preview.meta({
       "Chocolate sponge layered with whipped cream and cherries, finished with chocolate shavings.",
     imageSrc: null,
     inStock: true,
-    crumbs: [
-      { label: "Kesari Oven", href: "#shop" },
-      { label: "Cakes", href: "#cakes" },
-    ],
+    breadcrumb: trail("Black forest cake, 500 g"),
     facts: [
       ["Delivery", "Across Hubballi"],
       ["Payment", "UPI or card"],
     ],
-    labels: { breadcrumb: "Breadcrumb", soldOut: "Sold out today" },
+    labels: { soldOut: "Sold out today" },
     action: <AddToCart />,
   },
 });
@@ -65,7 +82,12 @@ export const InStock = meta.story({
 
 /** A badge by the price and no add-to-cart controls. */
 export const SoldOut = meta.story({
-  args: { name: "Plum cake, 500 g", pricePaise: 32000, inStock: false },
+  args: {
+    name: "Plum cake, 500 g",
+    breadcrumb: trail("Plum cake, 500 g"),
+    pricePaise: 32000,
+    inStock: false,
+  },
   play: async ({ canvas }) => {
     await expect(canvas.getByText("Sold out today")).toBeVisible();
     await expect(
@@ -80,6 +102,6 @@ export const Minimal = meta.story({
     name: "Loose jasmine, 100 g",
     categoryName: null,
     description: null,
-    crumbs: [{ label: "Mallige Flowers", href: "#shop" }],
+    breadcrumb: trail("Loose jasmine, 100 g", "Mallige Flowers", null),
   },
 });

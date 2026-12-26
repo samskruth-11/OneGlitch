@@ -1,16 +1,22 @@
 // When an order isn't placed: what the shopper is told, worked out from
-// placeOrder's result. Pure, so every refusal is tested without a page.
+// runCheckout's result. Pure, so every refusal is tested without a page.
 //
 // - A bad field goes back under that field.
 // - Anything else is one message: a key in the `Checkout` messages group,
-//   with the products' names where it's about products. Some refusals mean
-//   the page's catalogue is out of date (a product sold out or was removed
-//   since the page loaded), so the page refreshes it: the summary and the
-//   cart then show today's stock, and a sold-out line drops out of the
-//   order by itself (orderableLines).
+//   with the products' names where it's about products (found by product
+//   id in the page's cart). Some refusals mean the page's catalogue is out
+//   of date (a product sold out or was removed since the page loaded), so
+//   the page refreshes it: the summary and the cart then show today's
+//   stock, and a sold-out line drops out of the order by itself
+//   (orderableLines).
+// A changed total (`total_changed`) is the page's own case: it names the
+// new total and remembers the quote (use-place-order.ts).
 import type { CheckoutResult } from "./run-checkout";
 
-type Refusal = Extract<CheckoutResult, { ok: false }>;
+type Refusal = Exclude<
+  Extract<CheckoutResult, { ok: false }>,
+  { reason: "total_changed" }
+>;
 
 export type OrderMessageKey =
   | "soldOut"
@@ -21,7 +27,10 @@ export type OrderMessageKey =
   | "unavailable"
   | "paymentUnavailable"
   | "paymentInProgress"
-  | "alreadyPaid";
+  | "alreadyPaid"
+  | "paidEarlier"
+  | "phoneBusy"
+  | "checkoutBusy";
 
 export type OrderProblem =
   | {
@@ -42,7 +51,7 @@ export type OrderProblem =
 
 export function orderProblem(
   refusal: Refusal,
-  nameOf: (slug: string) => string | undefined,
+  nameOf: (productId: string) => string | undefined,
 ): OrderProblem {
   switch (refusal.reason) {
     case "invalid_customer":
@@ -52,17 +61,14 @@ export function orderProblem(
       return {
         kind: "message",
         key: refusal.reason === "sold_out" ? "soldOut" : "noLongerSold",
-        names: refusal.slugs
+        names: refusal.productIds
           .map(nameOf)
           .filter((name): name is string => Boolean(name)),
         refresh: true,
       };
     // The cart no longer fits the shop (a stale page, or a shop renamed).
-    // A reused checkout key reaches here only if the page's own retry with
-    // a new key was refused too (usePlaceOrder): treat it the same way.
     case "invalid_cart":
     case "unknown_shop":
-    case "checkout_key_reused":
       return message("cartChanged", true);
     case "total_too_large":
       return message("tooLarge");
@@ -78,6 +84,18 @@ export function orderProblem(
     // ever reached, say the true thing: nothing more will be charged.
     case "already_paid":
       return message("alreadyPaid");
+    // Paid by someone with another phone number: nothing about that order
+    // is shown, and the next tap starts a new one.
+    case "paid_earlier":
+      return message("paidEarlier");
+    // Another cart's order for this phone may be mid-payment: nothing
+    // about it is shown, the cart stays as it is.
+    case "phone_busy":
+      return message("phoneBusy");
+    // Several old orders for the phone were settled and more are left:
+    // say so plainly, the next tap goes on from there.
+    case "checkout_busy":
+      return message("checkoutBusy");
   }
 }
 

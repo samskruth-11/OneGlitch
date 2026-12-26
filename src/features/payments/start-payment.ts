@@ -22,6 +22,11 @@ export type PaymentRow = {
   razorpayOrderId: string;
   amountPaise: number;
   status: "created" | "paid" | "failed";
+  /**
+   * The capture window the Razorpay order was made with; null for orders
+   * made before 24 Dec 2026 (Razorpay's default, up to 3 days).
+   */
+  captureMinutes: number | null;
 };
 
 export type PaymentStore = {
@@ -31,6 +36,7 @@ export type PaymentStore = {
     orderId: string;
     razorpayOrderId: string;
     amountPaise: number;
+    captureMinutes: number;
   }): Promise<void>;
 };
 
@@ -43,7 +49,12 @@ export type StartPaymentDeps = {
 };
 
 export type PaymentStart =
-  | { kind: "pay"; razorpayOrderId: string; amountPaise: number }
+  | {
+      kind: "pay";
+      razorpayOrderId: string;
+      amountPaise: number;
+      captureMinutes: number | null;
+    }
   | { kind: "paid" }
   | { kind: "unavailable" };
 
@@ -64,6 +75,7 @@ export async function startPayment(
         orderId: order.orderId,
         razorpayOrderId: created.order.id,
         amountPaise: created.order.amountPaise,
+        captureMinutes: created.order.captureMinutes,
       });
     }
     const saved = await store.find(order.orderId);
@@ -80,5 +92,6 @@ function fromRow(row: PaymentRow, totalPaise: number): PaymentStart {
     kind: "pay",
     razorpayOrderId: row.razorpayOrderId,
     amountPaise: row.amountPaise,
+    captureMinutes: row.captureMinutes,
   };
 }

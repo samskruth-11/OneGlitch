@@ -20,6 +20,7 @@ function fakeStore(rows = new Map<string, PaymentRow>()) {
           razorpayOrderId: row.razorpayOrderId,
           amountPaise: row.amountPaise,
           status: "created",
+          captureMinutes: row.captureMinutes,
         });
       }
     }),
@@ -30,7 +31,7 @@ function fakeStore(rows = new Map<string, PaymentRow>()) {
 const razorpayOk = (id = "order_Fake1") =>
   vi.fn(async ({ amountPaise }: { amountPaise: number }) => ({
     ok: true as const,
-    order: { id, amountPaise },
+    order: { id, amountPaise, captureMinutes: 12 },
   }));
 
 describe("startPayment", () => {
@@ -42,6 +43,8 @@ describe("startPayment", () => {
       kind: "pay",
       razorpayOrderId: "order_Fake1",
       amountPaise: 12550,
+      // Saved with the order, so its payments are judged by that window.
+      captureMinutes: 12,
     });
     expect(createRazorpayOrder).toHaveBeenCalledWith({
       amountPaise: 12550,
@@ -59,6 +62,7 @@ describe("startPayment", () => {
             razorpayOrderId: "order_Saved",
             amountPaise: 12550,
             status: "failed",
+            captureMinutes: null,
           },
         ],
       ]),
@@ -69,6 +73,7 @@ describe("startPayment", () => {
       kind: "pay",
       razorpayOrderId: "order_Saved",
       amountPaise: 12550,
+      captureMinutes: null,
     });
     expect(createRazorpayOrder).not.toHaveBeenCalled();
   });
@@ -82,6 +87,7 @@ describe("startPayment", () => {
             razorpayOrderId: "order_Saved",
             amountPaise: 12550,
             status: "paid",
+            captureMinutes: 12,
           },
         ],
       ]),
@@ -100,10 +106,11 @@ describe("startPayment", () => {
         razorpayOrderId: "order_OtherTap",
         amountPaise: 12550,
         status: "created",
+        captureMinutes: 12,
       });
       return {
         ok: true as const,
-        order: { id: "order_Mine", amountPaise: 12550 },
+        order: { id: "order_Mine", amountPaise: 12550, captureMinutes: 12 },
       };
     });
 
@@ -111,6 +118,7 @@ describe("startPayment", () => {
       kind: "pay",
       razorpayOrderId: "order_OtherTap",
       amountPaise: 12550,
+      captureMinutes: 12,
     });
   });
 
@@ -121,6 +129,7 @@ describe("startPayment", () => {
         razorpayOrderId: "order_OtherTap",
         amountPaise: 12550,
         status: "created",
+        captureMinutes: 12,
       });
       return { ok: false as const, reason: "rejected" as const };
     });
@@ -151,7 +160,12 @@ describe("startPayment", () => {
       new Map([
         [
           order.orderId,
-          { razorpayOrderId: "order_Odd", amountPaise: 100, status: "created" },
+          {
+            razorpayOrderId: "order_Odd",
+            amountPaise: 100,
+            status: "created",
+            captureMinutes: 12,
+          },
         ],
       ]),
     );

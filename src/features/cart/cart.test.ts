@@ -11,11 +11,13 @@ import {
 } from "./cart";
 import { MAX_QUANTITY } from "./quantity";
 
+// Product ids are opaque strings to these rules; readable ones keep the
+// tests short (the real ones are uuids, checked when a cart is read).
 const empty: Carts = {};
 const oneShop: Carts = {
   "kesari-oven": [
-    { slug: "ladi-pav", quantity: 2 },
-    { slug: "milk-bread", quantity: 1 },
+    { productId: "ladi-pav", quantity: 2 },
+    { productId: "milk-bread", quantity: 1 },
   ],
 };
 
@@ -37,14 +39,14 @@ describe("reading a cart", () => {
 describe("setQuantity", () => {
   it("adds a new product at the end, and keeps a changed one in place", () => {
     const added = setQuantity(oneShop, "kesari-oven", "plum-cake", 1);
-    expect(linesOf(added, "kesari-oven").map((l) => l.slug)).toEqual([
+    expect(linesOf(added, "kesari-oven").map((l) => l.productId)).toEqual([
       "ladi-pav",
       "milk-bread",
       "plum-cake",
     ]);
     const changed = setQuantity(added, "kesari-oven", "ladi-pav", 5);
     expect(linesOf(changed, "kesari-oven")[0]).toEqual({
-      slug: "ladi-pav",
+      productId: "ladi-pav",
       quantity: 5,
     });
   });
@@ -54,7 +56,7 @@ describe("setQuantity", () => {
     expect(setQuantity(one, "kesari-oven", "ladi-pav", 0)).toEqual({});
     const fewer = setQuantity(oneShop, "kesari-oven", "milk-bread", 0);
     expect(linesOf(fewer, "kesari-oven")).toEqual([
-      { slug: "ladi-pav", quantity: 2 },
+      { productId: "ladi-pav", quantity: 2 },
     ]);
   });
 
@@ -66,10 +68,10 @@ describe("setQuantity", () => {
 
   it("clamps to 0 and MAX_QUANTITY", () => {
     expect(setQuantity(empty, "s", "p", MAX_QUANTITY + 5)).toEqual({
-      s: [{ slug: "p", quantity: MAX_QUANTITY }],
+      s: [{ productId: "p", quantity: MAX_QUANTITY }],
     });
     expect(setQuantity(oneShop, "kesari-oven", "ladi-pav", -3)).toEqual({
-      "kesari-oven": [{ slug: "milk-bread", quantity: 1 }],
+      "kesari-oven": [{ productId: "milk-bread", quantity: 1 }],
     });
   });
 
@@ -105,10 +107,10 @@ describe("clearCart", () => {
   it("empties one shop's cart and keeps the others", () => {
     const twoShops: Carts = {
       ...oneShop,
-      "mallige-flowers": [{ slug: "jasmine", quantity: 1 }],
+      "mallige-flowers": [{ productId: "jasmine", quantity: 1 }],
     };
     expect(clearCart(twoShops, "kesari-oven")).toEqual({
-      "mallige-flowers": [{ slug: "jasmine", quantity: 1 }],
+      "mallige-flowers": [{ productId: "jasmine", quantity: 1 }],
     });
   });
 
@@ -121,23 +123,23 @@ describe("removePurchased", () => {
   it("takes the order's quantities out and keeps what was added since", () => {
     expect(
       removePurchased(oneShop, "kesari-oven", [
-        { slug: "ladi-pav", quantity: 1 },
-        { slug: "milk-bread", quantity: 1 },
+        { productId: "ladi-pav", quantity: 1 },
+        { productId: "milk-bread", quantity: 1 },
       ]),
-    ).toEqual({ "kesari-oven": [{ slug: "ladi-pav", quantity: 1 }] });
+    ).toEqual({ "kesari-oven": [{ productId: "ladi-pav", quantity: 1 }] });
   });
 
   it("drops the shop's cart when the order held all of it, or more", () => {
     expect(
       removePurchased(oneShop, "kesari-oven", [
-        { slug: "ladi-pav", quantity: 5 },
-        { slug: "milk-bread", quantity: 1 },
+        { productId: "ladi-pav", quantity: 5 },
+        { productId: "milk-bread", quantity: 1 },
       ]),
     ).toEqual({});
   });
 
   it("leaves a cart the order shares nothing with as it is (the same object)", () => {
-    const order = [{ slug: "plum-cake", quantity: 2 }];
+    const order = [{ productId: "plum-cake", quantity: 2 }];
     expect(removePurchased(oneShop, "kesari-oven", order)).toBe(oneShop);
     expect(removePurchased(oneShop, "tulasi-kirana", order)).toBe(oneShop);
     expect(removePurchased(empty, "kesari-oven", order)).toBe(empty);
@@ -146,7 +148,7 @@ describe("removePurchased", () => {
   it("doesn't change the cart it was given", () => {
     const before = structuredClone(oneShop);
     removePurchased(oneShop, "kesari-oven", [
-      { slug: "ladi-pav", quantity: 1 },
+      { productId: "ladi-pav", quantity: 1 },
     ]);
     expect(oneShop).toEqual(before);
   });

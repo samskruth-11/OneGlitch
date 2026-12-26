@@ -7,7 +7,7 @@
 // check), never from the URL directly.
 import "server-only";
 import { z } from "zod";
-import { MAX_PRODUCTS } from "@/features/catalog/server/catalogue";
+import { READ_BATCH, readAll } from "@/lib/supabase/read-all";
 import { createSessionClient } from "@/lib/supabase/server";
 import {
   ADMIN_PRODUCT_COLUMNS,
@@ -23,22 +23,35 @@ export type ShopShelf = {
   categories: AdminCategory[];
 };
 
-/** Every product of the shop (up to MAX_PRODUCTS) and its categories. */
+/**
+ * Every product of the shop and its categories. The products come in
+ * batches by id (readAll: keyset paging, no cap), so the list, its count
+ * and its "sold out" total cover the whole shop; then sorted by name.
+ */
 export async function getShopShelf(shopId: string): Promise<ShopShelf> {
   const supabase = await createSessionClient();
   const [products, categories] = await Promise.all([
-    supabase
-      .from("products")
-      .select(ADMIN_PRODUCT_COLUMNS)
-      .eq("shop_id", shopId)
-      .limit(MAX_PRODUCTS),
+    readAll(
+      async (after) => {
+        let batch = supabase
+          .from("products")
+          .select(ADMIN_PRODUCT_COLUMNS)
+          .eq("shop_id", shopId)
+          .order("id")
+          .limit(READ_BATCH);
+        if (after) batch = batch.gt("id", after);
+        const { data, error } = await batch;
+        // Thrown to the page's error state; the code only, no data.
+        if (error)
+          throw new Error(`admin products read failed (${error.code})`);
+        return data;
+      },
+      (product) => product.id,
+    ),
     getShopCategories(shopId),
   ]);
-  // Thrown to the page's error state; the code only, no data.
-  if (products.error)
-    throw new Error(`admin products read failed (${products.error.code})`);
   return {
-    products: sortByName(products.data.map(toAdminProduct)),
+    products: sortByName(products.map(toAdminProduct)),
     categories,
   };
 }

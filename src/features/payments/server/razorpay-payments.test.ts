@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-const { fetchOrderPayments, paymentsState } =
+const { fetchOrderPayments, hasAuthorized, paymentsState } =
   await import("./razorpay-payments");
 
 // Made-up values for tests only, shaped like Razorpay's.
@@ -28,12 +28,13 @@ afterEach(() => logged.mockRestore());
 describe("paymentsState", () => {
   it.each([
     [[], "none"],
-    [["failed"], "none"],
-    [["failed", "refunded"], "none"],
+    [["refunded"], "none"],
     [["created"], "in_progress"],
-    [["failed", "created"], "in_progress"],
+    // A failed try can still be authorised late, and captured.
+    [["failed"], "in_progress"],
+    // Authorised is not paid: the capture hasn't happened yet.
+    [["authorized"], "in_progress"],
     [["captured"], "paid"],
-    [["authorized"], "paid"],
     // One went through: that's what counts, whatever else was tried.
     [["failed", "created", "captured"], "paid"],
     // A status Razorpay adds later: wait, never "go ahead and pay again".
@@ -42,25 +43,83 @@ describe("paymentsState", () => {
     expect(paymentsState(statuses.map((status) => ({ status })))).toBe(state);
   });
 
-  // A try the shopper walked away from can sit in "created". Without a
-  // limit it would refuse their changed cart for ever (found in a code
-  // review, 15 Dec 2026).
-  it("stops counting an unfinished payment as on its way after 20 minutes", () => {
-    const now = Date.parse("2026-12-15T10:00:00Z");
-    const startedAgo = (minutes: number) => ({
-      status: "created",
-      created_at: Math.floor(now / 1000) - minutes * 60,
-    });
+  // Razorpay captures our orders' payments only within 12 minutes of their
+  // start (razorpay.ts); after that nothing can be captured, and a try the
+  // shopper walked away from mustn't hold their changed cart for ever.
+  it.each(["created", "failed", "authorized"])(
+    "counts a %s payment as in progress for 15 minutes from its start",
+    (status) => {
+      const now = Date.parse("2026-12-24T10:00:00Z");
+      const startedAgo = (minutes: number) => ({
+        status,
+        created_at: Math.floor(now / 1000) - minutes * 60,
+      });
 
-    expect(paymentsState([startedAgo(19)], now)).toBe("in_progress");
-    expect(paymentsState([startedAgo(21)], now)).toBe("none");
-    // An old try and a recent one: the recent one counts.
-    expect(paymentsState([startedAgo(90), startedAgo(2)], now)).toBe(
-      "in_progress",
-    );
+      expect(paymentsState([startedAgo(14)], now)).toBe("in_progress");
+      expect(paymentsState([startedAgo(16)], now)).toBe("none");
+      // An old try and a recent one: the recent one counts.
+      expect(paymentsState([startedAgo(90), startedAgo(2)], now)).toBe(
+        "in_progress",
+      );
+    },
+  );
+
+  it("never calls an authorised payment paid", () => {
+    const now = Date.parse("2026-12-24T10:00:00Z");
+    expect(
+      paymentsState(
+        [{ status: "authorized", created_at: Math.floor(now / 1000) - 60 }],
+        now,
+      ),
+    ).not.toBe("paid");
     // Money taken is money taken, however long ago.
     expect(paymentsState([{ status: "captured", created_at: 1 }], now)).toBe(
       "paid",
+    );
+  });
+});
+
+// Razorpay orders made before our 12-minute window keep Razorpay's default:
+// an authorised payment can be captured for up to 3 days.
+describe("a Razorpay order made with Razorpay's default capture window", () => {
+  const now = Date.parse("2026-12-24T10:00:00Z");
+  const ago = (minutes: number, status: string) => ({
+    status,
+    created_at: Math.floor(now / 1000) - minutes * 60,
+  });
+
+  it("counts an authorised payment as in progress for 3 days", () => {
+    expect(paymentsState([ago(60 * 24, "authorized")], now, null)).toBe(
+      "in_progress",
+    );
+    expect(hasAuthorized([ago(60 * 24, "authorized")], now, null)).toBe(true);
+    expect(paymentsState([ago(60 * 24 * 3 + 1, "authorized")], now, null)).toBe(
+      "none",
+    );
+  });
+
+  it("keeps the 15 minutes for other tries", () => {
+    expect(paymentsState([ago(16, "failed")], now, null)).toBe("none");
+    expect(paymentsState([ago(14, "created")], now, null)).toBe("in_progress");
+  });
+
+  it("is our 12 minutes for orders made with the short window", () => {
+    expect(paymentsState([ago(60, "authorized")], now, 12)).toBe("none");
+  });
+});
+
+describe("hasAuthorized", () => {
+  it("is an authorised payment from the last 15 minutes only", () => {
+    const now = Date.parse("2026-12-24T10:00:00Z");
+    const ago = (minutes: number, status = "authorized") => ({
+      status,
+      created_at: Math.floor(now / 1000) - minutes * 60,
+    });
+    expect(hasAuthorized([ago(2)], now)).toBe(true);
+    // Past the capture window Razorpay refunds it instead.
+    expect(hasAuthorized([ago(16)], now)).toBe(false);
+    expect(hasAuthorized([ago(2, "captured"), ago(2, "failed")], now)).toBe(
+      false,
     );
   });
 });
@@ -72,6 +131,7 @@ describe("fetchOrderPayments", () => {
     expect(await fetchOrderPayments("order_Fake123", { keys, fetch })).toEqual({
       ok: true,
       state: "paid",
+      authorized: false,
     });
     const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe(
@@ -89,6 +149,16 @@ describe("fetchOrderPayments", () => {
     expect(await fetchOrderPayments("order_Fake123", { keys, fetch })).toEqual({
       ok: true,
       state: "none",
+      authorized: false,
+    });
+  });
+
+  it("says when a payment is authorised and waiting to be captured", async () => {
+    const fetch = reply(200, payments("failed", "authorized"));
+    expect(await fetchOrderPayments("order_Fake123", { keys, fetch })).toEqual({
+      ok: true,
+      state: "in_progress",
+      authorized: true,
     });
   });
 
@@ -102,8 +172,50 @@ describe("fetchOrderPayments", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  // A Razorpay order Razorpay doesn't have (another account or key, never
+  // really made) can take no payment. Failing closed on it held the cart,
+  // and the phone at that shop, for ever (a second review, 24 Dec 2026).
   it.each([
-    ["Razorpay refuses (wrong keys, unknown order)", 400],
+    [
+      "400, the id doesn't exist",
+      400,
+      {
+        error: {
+          code: "BAD_REQUEST_ERROR",
+          description: "The id provided does not exist",
+          field: "id",
+        },
+      },
+    ],
+    ["404", 404, { error: { code: "NOT_FOUND" } }],
+  ])(
+    "says none for an order Razorpay doesn't know (%s)",
+    async (_, status, body) => {
+      const fetch = reply(status, body);
+      expect(
+        await fetchOrderPayments("order_Fake123", { keys, fetch }),
+      ).toEqual({
+        ok: true,
+        state: "none",
+        authorized: false,
+      });
+    },
+  );
+
+  it("still can't say when the keys are wrong (401)", async () => {
+    const fetch = reply(401, {
+      error: {
+        code: "BAD_REQUEST_ERROR",
+        description: "Authentication failed",
+      },
+    });
+    expect(await fetchOrderPayments("order_Fake123", { keys, fetch })).toEqual({
+      ok: false,
+    });
+  });
+
+  it.each([
+    ["Razorpay refuses something else", 400],
     ["Razorpay is down", 503],
   ])(
     "can't say when %s, and logs only the status and code",

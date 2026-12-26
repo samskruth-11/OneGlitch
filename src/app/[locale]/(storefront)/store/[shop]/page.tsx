@@ -1,11 +1,11 @@
-// A shop's first page: a search bar, the category row and its products, one
-// shelf per category. Searching swaps the shelves for results on this same
+// A shop's first page: the breadcrumb and the shop's name (its heading),
+// a search bar, the category row and its products, one shelf per category. Searching swaps the shelves for results on this same
 // page, in the browser (ShopSearchSection; its comment has the steps), so
 // the page itself never reads the query and stays static.
 //
 // Rendering, in order:
-//   1. The heading renders at once; the shelves sit in a Suspense boundary
-//      with the grid skeleton as its fallback.
+//   1. The heading and the shelves each sit in a Suspense boundary (both
+//      need the shop's slug from the URL), with skeletons as fallbacks.
 //   2. ShopShelves awaits the slug and reads the catalogue from the cache
 //      (getCatalogue, src/features/catalog/server/catalogue.ts). For the
 //      shops listed at build time (the layout's generateStaticParams) this
@@ -21,15 +21,19 @@
 import { Suspense } from "react";
 import { Store } from "lucide-react";
 import { notFound } from "next/navigation";
-import { useTranslations } from "next-intl";
 import { getLocale, getTranslations } from "next-intl/server";
 import { EmptyState } from "@/components/ui/empty-state";
 import { cardCartAction } from "@/features/cart/components/card-cart-action";
 import { ProductGridSkeleton } from "@/features/catalog/components/product-grid-skeleton";
 import { ProductShelf } from "@/features/catalog/components/product-shelf";
 import { ShopCategoryNav } from "@/features/catalog/components/shop-category-nav";
+import {
+  ShopIntro,
+  ShopIntroSkeleton,
+} from "@/features/catalog/components/shop-intro";
 import { ShopSearchSection } from "@/features/catalog/components/shop-search-section";
 import { getCatalogue } from "@/features/catalog/server/catalogue";
+import { getShop } from "@/features/catalog/server/shops";
 import { buildShelves } from "@/features/catalog/shelves";
 import { productPath } from "@/features/catalog/paths";
 import { getPathname } from "@/features/i18n/navigation";
@@ -40,16 +44,24 @@ type Params = PageProps<"/[locale]/store/[shop]">["params"];
 export default function ShopPage({
   params,
 }: PageProps<"/[locale]/store/[shop]">) {
-  const t = useTranslations("Shop");
-
   return (
     <>
-      <h1 className="font-display text-display-md">{t("productsHeading")}</h1>
+      <Suspense fallback={<ShopIntroSkeleton />}>
+        <Intro params={params} />
+      </Suspense>
       <Suspense fallback={<ProductGridSkeleton className="mt-6" />}>
         <ShopShelves params={params} />
       </Suspense>
     </>
   );
+}
+
+// The breadcrumb and the shop's name as the heading. Its own boundary, so
+// it never waits for the catalogue (the shop is a smaller, cached read).
+async function Intro({ params }: { params: Params }) {
+  const shop = await getShop((await params).shop);
+  if (!shop) notFound();
+  return <ShopIntro shop={shop} />;
 }
 
 async function ShopShelves({ params }: { params: Params }) {

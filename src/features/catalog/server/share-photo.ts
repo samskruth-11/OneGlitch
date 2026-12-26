@@ -1,9 +1,10 @@
 // sharp's two jobs for share images (the product route's opengraph-image).
 //
 // 1. sharePhotoDataUrl: a product photo the share-image generator can draw.
-//    Product photos are AVIF (Step 20), and Next.js's generator (next/og:
-//    Satori, then Resvg) refuses AVIF ("Unsupported image type:
-//    image/avif", tried 8 Dec 2026). So, in order: fetch the original from
+//    Product photos are WebP, or whatever else the bucket takes (AVIF, JPEG,
+//    PNG), and Next.js's generator (next/og: Satori, then Resvg) doesn't
+//    read them all (it refused AVIF: "Unsupported image type: image/avif",
+//    tried 8 Dec 2026). So, in order: fetch the original from
 //    Supabase Storage (public URL, no key); crop it to a square of `size`
 //    pixels from the centre; encode a JPEG; return it as a data URL, which
 //    the generator draws like any image. Storage down, a missing or corrupt
@@ -19,7 +20,7 @@ import sharp from "sharp";
 /** JPEG quality for share images: no visible loss at preview sizes. */
 const JPEG_QUALITY = 82;
 
-/** Larger than any product photo we store (about 150 KB today). */
+/** Larger than any product photo we store (the bucket's limit is 1 MB). */
 export const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
 
 export async function sharePhotoDataUrl(

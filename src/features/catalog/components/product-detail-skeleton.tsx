@@ -6,6 +6,7 @@
 //
 // Loading is announced once, by the container (`role="status"` with hidden
 // text, passed in translated); the grey boxes are hidden from screen readers.
+import { BreadcrumbSkeleton } from "@/components/ui/breadcrumb";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/cn";
 import { productDetailClasses } from "./product-detail";
@@ -23,8 +24,7 @@ export function ProductDetailSkeleton({
   return (
     <div role="status" className={className}>
       <span className="sr-only">{label}</span>
-      {/* One line of breadcrumb: exactly text-sm's line height (`h-lh`). */}
-      <Skeleton className="h-lh w-56 max-w-full text-sm" />
+      <BreadcrumbSkeleton />
       <div className={productDetailClasses.grid}>
         <Skeleton className={cn(productDetailClasses.photo, "w-full")} />
         <div className="flex flex-col lg:pt-2">

@@ -10,7 +10,10 @@ export type ProductCardItem = Omit<
   ProductCardProps,
   "action" | "className" | "titleAs"
 > & {
+  /** The product's slug: unique on a page, so React's key for the card. */
   key: string;
+  /** The product's database id: what the card's Add puts in the cart. */
+  productId: string;
 };
 
 export type Shelf = {
@@ -48,6 +51,7 @@ function toCards(
 ): ProductCardItem[] {
   return products.map((p, i) => ({
     key: p.slug,
+    productId: p.id,
     name: localize(p.name, locale),
     pricePaise: p.pricePaise,
     href: productHref(p.slug),

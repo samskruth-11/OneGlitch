@@ -6,6 +6,7 @@ const catalogue: Catalogue = {
   categories: [],
   products: [
     {
+      id: "11111111-1111-4111-8111-111111111111",
       slug: "ladi-pav",
       name: { en: "Ladi pav", kn: "ಲಾದಿ ಪಾವ್" },
       description: { en: "Soft rolls." },
@@ -15,6 +16,7 @@ const catalogue: Catalogue = {
       categorySlug: "breads",
     },
     {
+      id: "22222222-2222-4222-8222-222222222222",
       slug: "plum-cake",
       name: { en: "Plum cake" },
       description: {},
@@ -35,6 +37,8 @@ describe("toCartProducts", () => {
       locale: "kn",
     });
     expect(ladiPav).toEqual({
+      // The id is what a cart line holds; the slug only adopts old carts.
+      id: "11111111-1111-4111-8111-111111111111",
       slug: "ladi-pav",
       name: "ಲಾದಿ ಪಾವ್",
       pricePaise: 4000,

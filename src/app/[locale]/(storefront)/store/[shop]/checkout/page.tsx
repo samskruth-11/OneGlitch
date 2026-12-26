@@ -18,7 +18,9 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { NextIntlClientProvider, useTranslations } from "next-intl";
 import { getLocale, getMessages, getTranslations } from "next-intl/server";
+import { BreadcrumbSkeleton } from "@/components/ui/breadcrumb";
 import { toCartProducts } from "@/features/cart/cart-products";
+import { ShopBreadcrumb } from "@/features/catalog/components/shop-breadcrumb";
 import { shopPath } from "@/features/catalog/paths";
 import { getCatalogue } from "@/features/catalog/server/catalogue";
 import { getShop } from "@/features/catalog/server/shops";
@@ -38,6 +40,9 @@ export default function CheckoutPage({ params }: Props) {
   const t = useTranslations("Checkout");
   return (
     <>
+      <Suspense fallback={<BreadcrumbSkeleton />}>
+        <CheckoutTrail params={params} />
+      </Suspense>
       <h1 className="font-display text-display-md">{t("title")}</h1>
       <Suspense
         fallback={<CheckoutSkeleton label={t("loading")} className="mt-6" />}
@@ -46,6 +51,17 @@ export default function CheckoutPage({ params }: Props) {
       </Suspense>
     </>
   );
+}
+
+// All shops / the shop / Checkout. Its own boundary: it needs the shop's
+// name, and the heading below it doesn't wait for anything.
+async function CheckoutTrail({ params }: Pick<Props, "params">) {
+  const [shop, t] = await Promise.all([
+    getShop((await params).shop),
+    getTranslations("Checkout"),
+  ]);
+  // An unknown shop: CheckoutContent below answers with notFound().
+  return shop ? <ShopBreadcrumb shop={shop} page={t("title")} /> : null;
 }
 
 async function CheckoutContent({ params }: Pick<Props, "params">) {

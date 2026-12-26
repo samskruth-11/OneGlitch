@@ -10,13 +10,15 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { AdminOrder, MoveRefusal } from "./admin-order";
-import type { BoardPage } from "./orders-api";
+import type { BoardCursor } from "./board-cursor";
+import type { PaidPage } from "./board-read";
 import type { ShopChannelHandlers } from "./shop-channel";
 
 vi.mock("./shop-channel", () => ({ subscribeToShop: vi.fn() }));
 vi.mock("@/lib/supabase/browser", () => ({ createClient: vi.fn() }));
 const { useShopOrders } = await import("./use-shop-orders");
 const { MoveRefused, useMoveDelivery } = await import("./use-move-delivery");
+const { shopOrdersKey } = await import("./shop-orders-deps");
 
 const shopId = "11111111-1111-4111-8111-111111111111";
 type MoveResult = { ok: true } | { ok: false; reason: MoveRefusal };
@@ -30,6 +32,7 @@ function order(id: string, status: AdminOrder["status"]): AdminOrder {
     address: "12, 2nd Cross, Vidyanagar, Hubballi",
     status,
     statusChangedAt: "2026-12-12T05:31:00+00:00",
+    refund: null,
     totalPaise: 4000,
     lines: [{ name: { en: "Milk bread" }, quantity: 1 }],
   };
@@ -57,10 +60,15 @@ function fakeServer(orders: AdminOrder[]) {
   return {
     set: (id: string, status: AdminOrder["status"]) =>
       rows.set(id, { ...rows.get(id)!, status }),
-    page: (): BoardPage => ({
+    page: (): PaidPage => ({
       orders: [...rows.values()],
+      waiting: [],
       total: rows.size,
-      newer: 0,
+      refunded: 0,
+      first: 1,
+      hasNewer: false,
+      hasOlder: false,
+      atTop: false,
     }),
   };
 }
@@ -79,6 +87,8 @@ function setup(
       return () => {};
     },
     isOnline: () => true,
+    hasSession: async () => true,
+    watchSession: () => () => {},
   };
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -86,14 +96,14 @@ function setup(
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
-  const { result } = renderHook(
-    () => {
+  const { result, rerender } = renderHook(
+    ({ cursor }: { cursor: BoardCursor | null }) => {
       const board = useShopOrders({
         shopId,
         topic: `shop:${shopId}`,
-        page: 1,
+        cursor,
         initial: {
-          view: { page: 1, asOf: null },
+          cursor: null,
           data: server.page(),
           // Just now, so the first read counts as fresh (no fetch on mount).
           openedAt: new Date().toISOString(),
@@ -103,8 +113,10 @@ function setup(
       const mover = useMoveDelivery(shopId, board.refreshBoard, deps);
       return { board, mover };
     },
-    { wrapper },
+    { wrapper, initialProps: { cursor: null as BoardCursor | null } },
   );
+  /** The owner changes page (the URL's cursor). */
+  const showPage = (cursor: BoardCursor | null) => rerender({ cursor });
   const status = (id: string) =>
     result.current.board.orders.find((o) => o.id === id)!.status;
   /** Starts a move; the promise settles to the error, or undefined. */
@@ -124,7 +136,7 @@ function setup(
     });
     return settled;
   };
-  return { channel, deps, status, startMove };
+  return { channel, deps, status, startMove, showPage, client };
 }
 
 describe("an optimistic move", () => {
@@ -145,13 +157,67 @@ describe("an optimistic move", () => {
     expect(status("a")).toBe("confirmed");
   });
 
+  // Found in review: a "new orders" count (a number) was once cached under
+  // the shop's prefix, and the move wrote into it as if it were a page:
+  // applyMove threw, and the move was never sent. A move writes pages only.
+  it("moves with something other than a page cached under the shop", async () => {
+    const server = fakeServer([order("a", "placed")]);
+    const answer = deferred<MoveResult>();
+    const { deps, status, startMove, client } = setup(
+      server,
+      () => answer.promise,
+    );
+    const countKey = [...shopOrdersKey(shopId), "newer"];
+    client.setQueryData(countKey, 3);
+
+    const settled = startMove("a", "placed", "confirmed");
+    await waitFor(() => expect(status("a")).toBe("confirmed"));
+    expect(deps.move).toHaveBeenCalledWith("a", "placed", "confirmed");
+    // The count is untouched.
+    expect(client.getQueryData(countKey)).toBe(3);
+
+    server.set("a", "confirmed");
+    answer.resolve({ ok: true });
+    await act(async () => expect(await settled).toBeUndefined());
+  });
+
+  // Found in review: a page change during a save started a read, which
+  // could fetch the row before the move committed and flip it back.
+  it("holds a page change's read while a move is saving, then reads", async () => {
+    const server = fakeServer([order("a", "placed")]);
+    const answer = deferred<MoveResult>();
+    const { deps, status, startMove, showPage } = setup(
+      server,
+      () => answer.promise,
+    );
+
+    const settled = startMove("a", "placed", "confirmed");
+    await waitFor(() => expect(status("a")).toBe("confirmed"));
+    // Next, then straight back to page 1, while the move is still saving.
+    showPage({
+      dir: "before",
+      paidAt: "2026-12-12T05:31:00+00:00",
+      id: "00000000-0000-4000-8000-000000000001",
+    });
+    showPage(null);
+    await act(() => new Promise((done) => setTimeout(done, 50)));
+    expect(deps.fetchPage).not.toHaveBeenCalled();
+    expect(status("a")).toBe("confirmed");
+
+    server.set("a", "confirmed");
+    answer.resolve({ ok: true });
+    await act(async () => expect(await settled).toBeUndefined());
+    await waitFor(() => expect(deps.fetchPage).toHaveBeenCalled());
+    expect(status("a")).toBe("confirmed");
+  });
+
   it.each(["not-allowed", "not-paid", "stale"] as const)(
     "is taken back when refused (%s), with the reason",
     async (reason) => {
       const server = fakeServer([order("a", "placed")]);
       const answer = deferred<MoveResult>();
       // The refetch after the refusal is held, to see the rollback alone.
-      const refetch = deferred<BoardPage>();
+      const refetch = deferred<PaidPage>();
       const { deps, status, startMove } = setup(
         server,
         () => answer.promise,
@@ -175,7 +241,7 @@ describe("an optimistic move", () => {
     const server = fakeServer([order("a", "placed")]);
     const answer = deferred<MoveResult>();
     // Held, as above: the rollback, not a refetch, must bring "placed".
-    const refetch = deferred<BoardPage>();
+    const refetch = deferred<PaidPage>();
     const { status, startMove } = setup(
       server,
       () => answer.promise,
@@ -196,7 +262,7 @@ describe("an optimistic move", () => {
   // when the network returns, minutes or hours later, a cancel included.
   it("is never kept to send later: offline, it's tried at once and fails", async () => {
     const server = fakeServer([order("a", "placed")]);
-    const refetch = deferred<BoardPage>();
+    const refetch = deferred<PaidPage>();
     const { deps, status, startMove } = setup(
       server,
       async () => {
@@ -223,7 +289,7 @@ describe("an optimistic move", () => {
   it("isn't undone by a refetch that started before the tap", async () => {
     const server = fakeServer([order("a", "placed")]);
     const answer = deferred<MoveResult>();
-    const early = deferred<BoardPage>();
+    const early = deferred<PaidPage>();
     const fetchPage = vi.fn(() => early.promise);
     const { channel, status, startMove } = setup(
       server,

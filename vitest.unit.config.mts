@@ -19,9 +19,14 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: ["./vitest.setup.ts"],
     // Tests live next to the code they cover, including the Edge Functions'
-    // runtime-free handlers. Playwright's e2e tests (tests/e2e) run
+    // runtime-free handlers and the repo's Node scripts (those set
+    // `// @vitest-environment node`). Playwright's e2e tests (tests/e2e) run
     // separately and are not picked up here.
-    include: ["src/**/*.test.{ts,tsx}", "supabase/functions/**/*.test.ts"],
+    include: [
+      "src/**/*.test.{ts,tsx}",
+      "supabase/functions/**/*.test.ts",
+      "scripts/**/*.test.mts",
+    ],
     // next-intl imports "next/navigation" without a file extension, which
     // Node's ESM loader can't resolve; letting Vite bundle next-intl for the
     // tests resolves it the way Next.js does.

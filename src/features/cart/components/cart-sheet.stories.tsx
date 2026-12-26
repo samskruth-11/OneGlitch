@@ -1,7 +1,7 @@
 import { expect, screen, userEvent, waitFor } from "storybook/test";
 import preview from "../../../../.storybook/preview";
 import { useCartStore } from "../cart-store";
-import { bakeryProducts } from "../test-fixtures";
+import { bakeryProducts, idOf } from "../test-fixtures";
 import { CartSheet } from "./cart-sheet";
 
 const meta = preview.meta({
@@ -26,8 +26,8 @@ const meta = preview.meta({
 export const AfterAdding = meta.story({
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("button", { name: "Cart" })).toBeVisible();
-    useCartStore.getState().add("kesari-oven", "ladi-pav");
-    useCartStore.getState().add("kesari-oven", "milk-bread");
+    useCartStore.getState().add("kesari-oven", idOf("ladi-pav"));
+    useCartStore.getState().add("kesari-oven", idOf("milk-bread"));
 
     await expect(
       await canvas.findByRole("button", { name: "Cart, 2 items" }),
@@ -38,7 +38,7 @@ export const AfterAdding = meta.story({
     await expect(canvas.getByText("2")).toHaveAttribute("data-bump", "true");
 
     // Another shop's cart doesn't show here.
-    useCartStore.getState().add("mallige-flowers", "jasmine-string");
+    useCartStore.getState().add("mallige-flowers", idOf("jasmine-string"));
     await expect(
       canvas.getByRole("button", { name: "Cart, 2 items" }),
     ).toBeVisible();
@@ -86,10 +86,10 @@ export const WithItems = meta.story({
     useCartStore.setState({
       carts: {
         "kesari-oven": [
-          { slug: "ladi-pav", quantity: 2 },
-          { slug: "milk-bread", quantity: 1 },
-          { slug: "plum-cake", quantity: 1 },
-          { slug: "old-rusk", quantity: 3 },
+          { productId: idOf("ladi-pav"), quantity: 2 },
+          { productId: idOf("milk-bread"), quantity: 1 },
+          { productId: idOf("plum-cake"), quantity: 1 },
+          { productId: idOf("old-rusk"), quantity: 3 },
         ],
       },
     });

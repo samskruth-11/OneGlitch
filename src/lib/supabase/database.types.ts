@@ -80,6 +80,104 @@ export type Database = {
           },
         ];
       };
+      email_outbox: {
+        Row: {
+          attempts: number;
+          claim_id: string | null;
+          claimed_until: string | null;
+          created_at: string;
+          id: string;
+          kind: string;
+          last_error: string | null;
+          next_attempt_at: string;
+          order_id: string;
+          payload: Json | null;
+          resend_id: string | null;
+          sent_at: string | null;
+          status: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          attempts?: number;
+          claim_id?: string | null;
+          claimed_until?: string | null;
+          created_at?: string;
+          id?: string;
+          kind: string;
+          last_error?: string | null;
+          next_attempt_at?: string;
+          order_id: string;
+          payload?: Json | null;
+          resend_id?: string | null;
+          sent_at?: string | null;
+          status?: string;
+        };
+        Update: {
+          attempts?: number;
+          claim_id?: string | null;
+          claimed_until?: string | null;
+          created_at?: string;
+          id?: string;
+          kind?: string;
+          last_error?: string | null;
+          next_attempt_at?: string;
+          order_id?: string;
+          payload?: Json | null;
+          resend_id?: string | null;
+          sent_at?: string | null;
+          status?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "email_outbox_order_id_fkey";
+            columns: ["order_id"];
+            isOneToOne: false;
+            referencedRelation: "orders";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      email_sender_state: {
+        Row: {
+          blocked_by: string | null;
+          blocked_until: string | null;
+          id: boolean;
+        };
+        ComputedFields: never;
+        Insert: {
+          blocked_by?: string | null;
+          blocked_until?: string | null;
+          id?: boolean;
+        };
+        Update: {
+          blocked_by?: string | null;
+          blocked_until?: string | null;
+          id?: boolean;
+        };
+        Relationships: [];
+      };
+      ops_notice_state: {
+        Row: {
+          id: boolean;
+          last_claimed_at: string | null;
+          last_sent_on: string | null;
+          send_to: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          id?: boolean;
+          last_claimed_at?: string | null;
+          last_sent_on?: string | null;
+          send_to?: string | null;
+        };
+        Update: {
+          id?: boolean;
+          last_claimed_at?: string | null;
+          last_sent_on?: string | null;
+          send_to?: string | null;
+        };
+        Relationships: [];
+      };
       order_items: {
         Row: {
           id: string;
@@ -125,35 +223,44 @@ export type Database = {
       };
       orders: {
         Row: {
+          cart_key: string;
           checkout_key: string;
+          closed_at: string | null;
           created_at: string;
           customer_email: string | null;
           customer_name: string;
           customer_phone: string;
           id: string;
+          paid_at: string | null;
           shop_id: string;
           total_paise: number;
           view_token: string;
         };
         ComputedFields: never;
         Insert: {
+          cart_key: string;
           checkout_key: string;
+          closed_at?: string | null;
           created_at?: string;
           customer_email?: string | null;
           customer_name: string;
           customer_phone: string;
           id?: string;
+          paid_at?: string | null;
           shop_id: string;
           total_paise: number;
           view_token?: string;
         };
         Update: {
+          cart_key?: string;
           checkout_key?: string;
+          closed_at?: string | null;
           created_at?: string;
           customer_email?: string | null;
           customer_name?: string;
           customer_phone?: string;
           id?: string;
+          paid_at?: string | null;
           shop_id?: string;
           total_paise?: number;
           view_token?: string;
@@ -168,9 +275,43 @@ export type Database = {
           },
         ];
       };
+      payment_windows: {
+        Row: {
+          id: string;
+          open_until: string;
+          opened_at: string;
+          order_id: string;
+          released_at: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          id?: string;
+          open_until: string;
+          opened_at?: string;
+          order_id: string;
+          released_at?: string | null;
+        };
+        Update: {
+          id?: string;
+          open_until?: string;
+          opened_at?: string;
+          order_id?: string;
+          released_at?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "payment_windows_order_id_fkey";
+            columns: ["order_id"];
+            isOneToOne: false;
+            referencedRelation: "orders";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       payments: {
         Row: {
           amount_paise: number;
+          capture_minutes: number | null;
           created_at: string;
           id: string;
           order_id: string;
@@ -178,11 +319,14 @@ export type Database = {
           razorpay_order_id: string;
           razorpay_payment_id: string | null;
           receipt_sent_at: string | null;
+          refund_reason: string | null;
+          refunded_at: string | null;
           status: Database["public"]["Enums"]["payment_status"];
         };
         ComputedFields: never;
         Insert: {
           amount_paise: number;
+          capture_minutes?: number | null;
           created_at?: string;
           id?: string;
           order_id: string;
@@ -190,10 +334,13 @@ export type Database = {
           razorpay_order_id: string;
           razorpay_payment_id?: string | null;
           receipt_sent_at?: string | null;
+          refund_reason?: string | null;
+          refunded_at?: string | null;
           status?: Database["public"]["Enums"]["payment_status"];
         };
         Update: {
           amount_paise?: number;
+          capture_minutes?: number | null;
           created_at?: string;
           id?: string;
           order_id?: string;
@@ -201,6 +348,8 @@ export type Database = {
           razorpay_order_id?: string;
           razorpay_payment_id?: string | null;
           receipt_sent_at?: string | null;
+          refund_reason?: string | null;
+          refunded_at?: string | null;
           status?: Database["public"]["Enums"]["payment_status"];
         };
         Relationships: [
@@ -326,6 +475,61 @@ export type Database = {
         };
         Relationships: [];
       };
+      unmatched_payment_events: {
+        Row: {
+          amount_paise: number | null;
+          event_id: string;
+          event_type: string;
+          expected_paise: number | null;
+          payment_id: string | null;
+          razorpay_order_id: string | null;
+          razorpay_payment_id: string | null;
+          reason: string;
+          received_at: string;
+          reviewed_at: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          amount_paise?: number | null;
+          event_id: string;
+          event_type: string;
+          expected_paise?: number | null;
+          payment_id?: string | null;
+          razorpay_order_id?: string | null;
+          razorpay_payment_id?: string | null;
+          reason: string;
+          received_at?: string;
+          reviewed_at?: string | null;
+        };
+        Update: {
+          amount_paise?: number | null;
+          event_id?: string;
+          event_type?: string;
+          expected_paise?: number | null;
+          payment_id?: string | null;
+          razorpay_order_id?: string | null;
+          razorpay_payment_id?: string | null;
+          reason?: string;
+          received_at?: string;
+          reviewed_at?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "unmatched_payment_events_event_id_fkey";
+            columns: ["event_id"];
+            isOneToOne: true;
+            referencedRelation: "webhook_events";
+            referencedColumns: ["event_id"];
+          },
+          {
+            foreignKeyName: "unmatched_payment_events_payment_id_fkey";
+            columns: ["payment_id"];
+            isOneToOne: false;
+            referencedRelation: "payments";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       webhook_events: {
         Row: {
           event_id: string;
@@ -362,33 +566,95 @@ export type Database = {
         Args: { from_status: Database["public"]["Enums"]["delivery_status"] };
         Returns: Database["public"]["Enums"]["delivery_status"][];
       };
-      create_order: {
+      checkout_flight: { Args: { order_id: string }; Returns: string };
+      claim_emails: {
         Args: {
-          checkout_key: string;
+          for_razorpay_order?: string;
+          max_count?: number;
+          only_kind?: string;
+        };
+        Returns: {
+          attempts: number;
+          claim_id: string;
+          id: string;
+          kind: string;
+          payload: Json;
+        }[];
+      };
+      claim_ops_notice: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          failed_emails: number;
+          failed_jobs: number;
+          notice_date: string;
+          send_to: string;
+          unreviewed_payments: number;
+        }[];
+      };
+      close_checkout: { Args: { order_id: string }; Returns: boolean };
+      close_payment_window: { Args: { window_id: string }; Returns: boolean };
+      email_outbox_token_ok: { Args: { candidate: string }; Returns: boolean };
+      email_payload: {
+        Args: { kind: string; order_id: string };
+        Returns: Json;
+      };
+      finish_email: {
+        Args: {
+          claim: string;
+          error_code?: string;
+          outbox_id: string;
+          outcome: string;
+          sent_id?: string;
+        };
+        Returns: string;
+      };
+      finish_ops_notice: { Args: { notice_date: string }; Returns: undefined };
+      has_english_name: { Args: { names: Json }; Returns: boolean };
+      open_payment_window: {
+        Args: { order_id: string; seconds: number };
+        Returns: string;
+      };
+      ops_notice_counts: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          failed_emails: number;
+          failed_jobs: number;
+          unreviewed_payments: number;
+        }[];
+      };
+      ops_notice_due: { Args: Record<PropertyKey, never>; Returns: boolean };
+      order_status: { Args: { view_token: string }; Returns: Json };
+      order_topic: { Args: { view_token: string }; Returns: string };
+      place_order: {
+        Args: {
+          cart_key: string;
           customer_email: string;
           customer_name: string;
           customer_phone: string;
           delivery_address: string;
           lines: Json;
           shop_slug: string;
+          skip_order_ids?: string[];
         };
         Returns: {
+          capture_minutes: number;
           order_id: string;
+          outcome: string;
+          own_cart: boolean;
+          razorpay_order_id: string;
+          same_phone: boolean;
           total_paise: number;
           view_token: string;
         }[];
       };
-      has_english_name: { Args: { names: Json }; Returns: boolean };
-      mark_receipt_sent: {
-        Args: { razorpay_order_id: string };
-        Returns: boolean;
+      queue_email: {
+        Args: { kind: string; order_id: string };
+        Returns: undefined;
       };
-      order_status: { Args: { view_token: string }; Returns: Json };
-      order_topic: { Args: { view_token: string }; Returns: string };
-      receipt_for: { Args: { razorpay_order_id: string }; Returns: Json };
       record_razorpay_event: {
         Args: {
           amount_paise: number;
+          captured_at?: string;
           event_id: string;
           event_type: string;
           razorpay_order_id: string;
@@ -396,6 +662,7 @@ export type Database = {
         };
         Returns: string;
       };
+      run_daily_cleanup: { Args: Record<PropertyKey, never>; Returns: number };
       shop_topic: { Args: { shop_id: string }; Returns: string };
     };
     Enums: {

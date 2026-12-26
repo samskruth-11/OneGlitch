@@ -11,17 +11,18 @@
 //            the project's sb_secret_ keys) come with every function.
 //            RESEND_API_KEY and RECEIPT_FROM_EMAIL (the receipt's sender
 //            address), also set by hand.
-//   Writes:  only through record_razorpay_event (migration
-//            record_razorpay_event): one transaction per event; and the
-//            receipt's sent mark through mark_receipt_sent (migration
-//            receipt_sent).
+//   Writes:  only through record_razorpay_event (one transaction per event,
+//            which also queues the receipt in the email outbox), then
+//            claim_emails / finish_email for that receipt (migration
+//            email_outbox). The email-outbox function retries what fails.
 // Not type-checked by the app's tsc (Deno globals, npm: imports): keep it
 // this small. It's deployed with `supabase functions deploy razorpay-webhook
 // --use-api`.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { deliver } from "../_shared/email/outbox.ts";
+import { outboxDatabase } from "../_shared/email/outbox-db.ts";
+import { sendWithResend } from "../_shared/email/resend.ts";
 import { handleRazorpayWebhook, type RazorpayEvent } from "./handler.ts";
-import { type EmailMessage, sendWithResend } from "./resend.ts";
-import { type ReceiptToSend, sendReceipt } from "./send-receipt.ts";
 
 function database() {
   const keys = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}");
@@ -37,35 +38,33 @@ async function recordEvent(event: RazorpayEvent): Promise<string> {
     razorpay_order_id: event.razorpayOrderId,
     razorpay_payment_id: event.razorpayPaymentId,
     amount_paise: event.amountPaise,
+    // The capture time on a payment.captured event (migration order_paid_at).
+    captured_at: event.occurredAt,
   });
   if (error) throw new Error(`record_razorpay_event failed (${error.code})`);
   return String(data);
 }
 
-async function findReceipt(
-  razorpayOrderId: string,
-): Promise<ReceiptToSend | null> {
-  const { data, error } = await database().rpc("receipt_for", {
-    razorpay_order_id: razorpayOrderId,
-  });
-  if (error) throw new Error(`receipt_for failed (${error.code})`);
-  // Our own function's JSON, shaped like ReceiptToSend (receipt_sent.checks).
-  return (data as ReceiptToSend | null) ?? null;
-}
-
-async function markSent(razorpayOrderId: string): Promise<void> {
-  const { error } = await database().rpc("mark_receipt_sent", {
-    razorpay_order_id: razorpayOrderId,
-  });
-  if (error) throw new Error(`mark_receipt_sent failed (${error.code})`);
-}
-
-function send(message: EmailMessage) {
+// The receipt record_razorpay_event just queued, sent now. Without Resend's
+// settings nothing is claimed: the sweep sends it once they're set.
+async function sendReceiptNow(razorpayOrderId: string): Promise<void> {
   const apiKey = Deno.env.get("RESEND_API_KEY");
-  if (!apiKey) {
-    return Promise.resolve({ status: "retry", code: "no_api_key" } as const);
+  const fromAddress = Deno.env.get("RECEIPT_FROM_EMAIL");
+  if (!apiKey || !fromAddress) {
+    console.log(
+      "razorpay-webhook: receipt left for the outbox (no Resend settings)",
+    );
+    return;
   }
-  return sendWithResend(apiKey, message);
+  const client = database();
+  const db = outboxDatabase((fn, args) => client.rpc(fn, args));
+  const [email] = await db.claim(1, { razorpayOrderId, kind: "receipt" });
+  if (!email) return;
+  await deliver(email, {
+    ...db,
+    send: (message) => sendWithResend(apiKey, message),
+    fromAddress,
+  });
 }
 
 Deno.serve((request) =>
@@ -73,12 +72,6 @@ Deno.serve((request) =>
     // Read on every request: a secret set in the dashboard applies at once.
     secret: Deno.env.get("RAZORPAY_WEBHOOK_SECRET"),
     recordEvent,
-    sendReceipt: (razorpayOrderId) =>
-      sendReceipt(razorpayOrderId, {
-        findReceipt,
-        send,
-        markSent,
-        fromAddress: Deno.env.get("RECEIPT_FROM_EMAIL"),
-      }),
+    sendReceiptNow,
   }),
 );

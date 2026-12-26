@@ -2,17 +2,23 @@
 // without React or browser storage. The store (Step 25b) only calls these.
 //
 // Shape: one cart per shop (SPEC §4), each a list of lines in the order they
-// were first added. A line is only *what* and *how many*: the product's slug
-// (unique within a shop, and the catalogue's key) and a quantity. Names,
-// prices and stock come from the shop's current catalogue whenever the cart
-// is shown (DECISIONS 2026-12-09), and the server recomputes everything when
-// the order is placed (Step 27): nothing here is trusted for money.
+// were first added. A line is only *what* and *how many*: the product's
+// database id and a quantity. Never the slug (since 24 Dec 2026): a slug is
+// the product's web address, which the shop can change or give to another
+// product while the cart waits, and then the cart would order something
+// else. Names, prices and stock come from the shop's current catalogue
+// whenever the cart is shown (DECISIONS 2026-12-09), and the server
+// recomputes everything when the order is placed: nothing here is trusted
+// for money.
 //
 // Every function returns the same object when nothing changed, so React and
 // the store can skip work, and never mutates its input.
 import { MAX_QUANTITY } from "./quantity";
 
-export type CartLine = { readonly slug: string; readonly quantity: number };
+export type CartLine = {
+  readonly productId: string;
+  readonly quantity: number;
+};
 
 /** Every shop's cart, by shop slug. */
 export type Carts = Readonly<Record<string, readonly CartLine[]>>;
@@ -26,8 +32,15 @@ export function linesOf(carts: Carts, shop: string): readonly CartLine[] {
 }
 
 /** How many of one product are in a shop's cart (0 when none). */
-export function quantityOf(carts: Carts, shop: string, slug: string): number {
-  return linesOf(carts, shop).find((line) => line.slug === slug)?.quantity ?? 0;
+export function quantityOf(
+  carts: Carts,
+  shop: string,
+  productId: string,
+): number {
+  return (
+    linesOf(carts, shop).find((line) => line.productId === productId)
+      ?.quantity ?? 0
+  );
 }
 
 /**
@@ -48,7 +61,7 @@ export function itemCount(carts: Carts, shop: string): number {
 export function setQuantity(
   carts: Carts,
   shop: string,
-  slug: string,
+  productId: string,
   quantity: number,
 ): Carts {
   if (!Number.isInteger(quantity)) {
@@ -56,48 +69,51 @@ export function setQuantity(
   }
   const next = Math.min(MAX_QUANTITY, Math.max(0, quantity));
   const lines = linesOf(carts, shop);
-  const index = lines.findIndex((line) => line.slug === slug);
+  const index = lines.findIndex((line) => line.productId === productId);
   if ((index === -1 ? 0 : lines[index]!.quantity) === next) return carts;
 
   const updated =
     index === -1
-      ? [...lines, { slug, quantity: next }]
+      ? [...lines, { productId, quantity: next }]
       : next === 0
         ? lines.filter((_, i) => i !== index)
         : lines.map((line, i) =>
-            i === index ? { slug, quantity: next } : line,
+            i === index ? { productId, quantity: next } : line,
           );
 
-  if (updated.length === 0) {
-    return Object.fromEntries(
-      Object.entries(carts).filter(([key]) => key !== shop),
-    );
-  }
+  if (updated.length === 0) return clearCart(carts, shop);
   return { ...carts, [shop]: updated };
 }
 
 /** One more of a product (the "Add" button and the stepper's +). */
-export function addOne(carts: Carts, shop: string, slug: string): Carts {
-  return setQuantity(carts, shop, slug, quantityOf(carts, shop, slug) + 1);
+export function addOne(carts: Carts, shop: string, productId: string): Carts {
+  return setQuantity(
+    carts,
+    shop,
+    productId,
+    quantityOf(carts, shop, productId) + 1,
+  );
 }
 
 /**
  * Takes an order's lines out of a shop's cart: each quantity goes down by
  * what the order holds, a line that reaches 0 goes, and lines the order
  * doesn't have stay. For an order that turned out to be paid already
- * (use-place-order.ts, step 4b): what the shopper added since isn't in it,
- * so it stays in the cart.
+ * (use-place-order.ts): what the shopper added since isn't in it, so it
+ * stays in the cart.
  */
 export function removePurchased(
   carts: Carts,
   shop: string,
   purchased: readonly CartLine[],
 ): Carts {
-  const bought = new Map(purchased.map((line) => [line.slug, line.quantity]));
+  const bought = new Map(
+    purchased.map((line) => [line.productId, line.quantity]),
+  );
   const lines = linesOf(carts, shop);
   const left = lines.flatMap((line) => {
-    const quantity = line.quantity - (bought.get(line.slug) ?? 0);
-    return quantity > 0 ? [{ slug: line.slug, quantity }] : [];
+    const quantity = line.quantity - (bought.get(line.productId) ?? 0);
+    return quantity > 0 ? [{ productId: line.productId, quantity }] : [];
   });
   if (left.length === 0) return clearCart(carts, shop);
   const same =

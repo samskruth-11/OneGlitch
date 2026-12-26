@@ -5,7 +5,7 @@
 //
 // - A Server Component that renders props only: the page reads the
 //   catalogue and passes translated text in, so this has no English built
-//   in and its stories need no database.
+//   in and its stories need no database. The breadcrumb is a slot too.
 // - The add-to-cart controls are a slot (`action`), filled by Step 25's
 //   Client Component; the rest ships no JavaScript.
 // - The photo is decorative (alt=""), as on the card: the name is the h1
@@ -16,7 +16,6 @@
 // - Sold out: a badge by the price, the photo faded, no action.
 import type { ReactNode } from "react";
 import Image from "next/image";
-import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/cn";
 import { photoServedAsIs } from "../product-image";
@@ -27,11 +26,10 @@ import { Price } from "./price";
  * with ProductDetailSkeleton so nothing moves when the page arrives.
  */
 export const productDetailClasses = {
-  grid: "mt-5 grid gap-6 lg:mt-7 lg:grid-cols-2 lg:items-start lg:gap-16",
+  // A small gap: the breadcrumb's 44px row already has air around its text.
+  grid: "mt-2 grid gap-6 lg:mt-4 lg:grid-cols-2 lg:items-start lg:gap-16",
   photo: "relative aspect-square overflow-hidden rounded-xl",
 };
-
-export type Crumb = { label: string; href: string };
 
 export type ProductDetailProps = {
   name: string;
@@ -42,11 +40,11 @@ export type ProductDetailProps = {
   /** null until the shop adds a photo. */
   imageSrc: string | null;
   inStock: boolean;
-  /** Links above the page, shop first; the product itself is added last. */
-  crumbs: Crumb[];
+  /** The trail above the page, ending in this product (a Breadcrumb). */
+  breadcrumb: ReactNode;
   /** Short facts under the controls: [["Delivery", "Across Hubballi"]]. */
   facts: [term: string, value: string][];
-  labels: { breadcrumb: string; soldOut: string };
+  labels: { soldOut: string };
   /** The add-to-cart controls, shown while the product is in stock. */
   action?: ReactNode;
   className?: string;
@@ -59,7 +57,7 @@ export function ProductDetail({
   description,
   imageSrc,
   inStock,
-  crumbs,
+  breadcrumb,
   facts,
   labels,
   action,
@@ -67,24 +65,7 @@ export function ProductDetail({
 }: ProductDetailProps) {
   return (
     <div data-slot="product-detail" className={className}>
-      <nav aria-label={labels.breadcrumb}>
-        <ol className="flex flex-wrap gap-x-2 gap-y-1 text-sm text-muted-foreground">
-          {crumbs.map((crumb) => (
-            <li key={crumb.href} className="flex gap-2">
-              <Link
-                href={crumb.href}
-                className="underline-offset-4 hover:text-foreground hover:underline"
-              >
-                {crumb.label}
-              </Link>
-              <span aria-hidden>/</span>
-            </li>
-          ))}
-          <li aria-current="page" className="text-foreground">
-            {name}
-          </li>
-        </ol>
-      </nav>
+      {breadcrumb}
 
       <div className={productDetailClasses.grid}>
         <div className={cn(productDetailClasses.photo, "bg-muted")}>

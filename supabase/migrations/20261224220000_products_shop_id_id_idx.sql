@@ -1,0 +1,18 @@
+-- Paging a shop's products by id (keyset paging) instead of a cap.
+--
+-- The storefront's catalogue and the admin's product list used to read "the
+-- first 500" products with no order, so a bigger shop silently lost the
+-- rest, and which ones it lost could change from read to read. They now
+-- read every product in batches, each batch "the next N after the last id
+-- seen":
+--   where shop_id = $1 and id > $last order by id limit $n
+-- The id is the order because it never changes and is unique, so a batch
+-- boundary can't move or tie. This index serves exactly that read: the
+-- database starts at ($1, $last) and reads $n entries. Without it, the read
+-- walks the primary key (id alone) from $last and skips other shops' rows.
+--
+-- Shops are paged by `slug` (unique, so its own index already serves
+-- "slug > $last order by slug"); categories are read with their shop in
+-- one request (a shop has a handful). Plain `create index`: migrations run
+-- in a transaction, which `concurrently` can't, and the table is small.
+create index products_shop_id_id_idx on public.products (shop_id, id);

@@ -1,4 +1,7 @@
-// The frame of every shop page: header, main, footer. `(storefront)` is a
+// The frame of every shop page: header, main, footer. The header shows the
+// app's name; each page starts with its own breadcrumb ("All shops / Kesari
+// Oven / ...", ShopBreadcrumb), because only the page knows where it is.
+// `(storefront)` is a
 // route group: it sorts the storefront's routes into one folder without
 // adding to the URL (this file serves /store/kesari-oven/...).
 //
@@ -34,7 +37,7 @@ import {
 } from "@/features/catalog/server/shops";
 import { getPathname } from "@/features/i18n/navigation";
 import { toCartProducts } from "@/features/cart/cart-products";
-import { checkoutPath, shopPath } from "@/features/catalog/paths";
+import { checkoutPath } from "@/features/catalog/paths";
 import { getCatalogue } from "@/features/catalog/server/catalogue";
 import { catalogueTopic } from "@/features/catalog-live/catalogue-topic";
 import { LiveCatalogue } from "@/features/catalog-live/components/live-catalogue";
@@ -100,9 +103,8 @@ async function ShopHeader({ params }: { params: Params }) {
     <StorefrontHeader
       shopName={shop.name}
       shopSlug={shop.slug}
-      // With the language prefix when there is one (/kn/store/...), none in English.
-      shopHref={getPathname({ href: shopPath(shop.slug), locale })}
       cartProducts={cartProducts}
+      // With the language prefix when there is one (/kn/store/...), none in English.
       checkoutHref={getPathname({ href: checkoutPath(shop.slug), locale })}
     />
   );

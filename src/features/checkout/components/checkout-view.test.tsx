@@ -1,7 +1,10 @@
 import { screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { cartView } from "@/features/cart/cart-view";
-import { bakeryProducts as products } from "@/features/cart/test-fixtures";
+import {
+  bakeryProducts as products,
+  idOf,
+} from "@/features/cart/test-fixtures";
 import { renderWithIntl } from "@/features/i18n/test-utils";
 import type { PaidOrder } from "../use-place-order";
 import { CheckoutView, type CheckoutViewProps } from "./checkout-view";
@@ -24,7 +27,7 @@ const payButton = () => screen.queryByRole("button", { name: /^Pay / });
 describe("CheckoutView", () => {
   it("shows the summary and the delivery form, with Pay and the total", () => {
     renderView({
-      view: cartView([{ slug: "ladi-pav", quantity: 2 }], products),
+      view: cartView([{ productId: idOf("ladi-pav"), quantity: 2 }], products),
     });
 
     expect(screen.getByRole("heading", { name: "Your order" })).toBeVisible();
@@ -86,7 +89,7 @@ describe("CheckoutView", () => {
   // What was added after that payment is kept.
   it("says what's still in the cart when the paid order didn't hold all of it", () => {
     renderView({
-      view: cartView([{ slug: "ladi-pav", quantity: 1 }], products),
+      view: cartView([{ productId: idOf("ladi-pav"), quantity: 1 }], products),
       alreadyPaidHref: "/store/kesari-oven/order/0123456789abcdef",
     });
 
@@ -98,7 +101,7 @@ describe("CheckoutView", () => {
 
   it("says so when nothing in the cart can be ordered today", () => {
     renderView({
-      view: cartView([{ slug: "plum-cake", quantity: 1 }], products),
+      view: cartView([{ productId: idOf("plum-cake"), quantity: 1 }], products),
     });
 
     expect(
@@ -113,7 +116,7 @@ describe("CheckoutView", () => {
     // The cart is emptied on payment; PaymentSuccess has its own copy.
     renderView({
       view: cartView([], products),
-      paid: paidOrder({ confirmed: true }),
+      paid: paidOrder("paid"),
     });
 
     expect(
@@ -126,11 +129,13 @@ describe("CheckoutView", () => {
   });
 });
 
-function paidOrder({ confirmed }: { confirmed: boolean }): PaidOrder {
+function paidOrder(status: PaidOrder["status"]): PaidOrder {
   return {
     order: { orderId: "o1", viewToken: "t1", totalPaise: 8400 },
-    confirmed,
-    lines: [{ slug: "ladi-pav", name: "Ladi pav (6 pcs)", quantity: 2 }],
+    status,
+    lines: [
+      { productId: idOf("ladi-pav"), name: "Ladi pav (6 pcs)", quantity: 2 },
+    ],
     customer: {
       name: "Asha Rao",
       phone: "9876543210",

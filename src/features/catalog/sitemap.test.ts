@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sitemapEntries } from "./sitemap";
+import { SITEMAP_MAX_URLS, sitemapEntries } from "./sitemap";
 
 const site = "https://shop.example";
 
@@ -47,5 +47,23 @@ describe("sitemapEntries", () => {
     for (const url of urls) {
       expect(url).not.toMatch(/\/(checkout|order|search|admin)(\/|$)/);
     }
+  });
+
+  // One file may hold 50,000 addresses; past that, fail loudly (the build
+  // prerenders it) rather than publish a file search engines reject.
+  it("holds exactly the limit, and refuses one address more", () => {
+    // The home page and 4 legal pages, plus one shop page.
+    const fixed = 1 + 4 + 1;
+    const shop = (products: number) => ({
+      slug: "kesari-oven",
+      categories: [],
+      products: Array.from({ length: products }, (_, i) => `p-${i}`),
+    });
+    expect(sitemapEntries(site, [shop(SITEMAP_MAX_URLS - fixed)])).toHaveLength(
+      SITEMAP_MAX_URLS,
+    );
+    expect(() =>
+      sitemapEntries(site, [shop(SITEMAP_MAX_URLS - fixed + 1)]),
+    ).toThrow("split it with generateSitemaps");
   });
 });

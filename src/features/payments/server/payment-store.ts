@@ -21,7 +21,7 @@ export function supabasePaymentStore(supabase: AdminClient): PaymentStore {
     async find(orderId) {
       const { data, error } = await supabase
         .from("payments")
-        .select("razorpay_order_id, amount_paise, status")
+        .select("razorpay_order_id, amount_paise, status, capture_minutes")
         .eq("order_id", orderId)
         .maybeSingle();
       if (error) failed("find", error.code);
@@ -30,16 +30,18 @@ export function supabasePaymentStore(supabase: AdminClient): PaymentStore {
             razorpayOrderId: data.razorpay_order_id,
             amountPaise: data.amount_paise,
             status: data.status,
+            captureMinutes: data.capture_minutes,
           }
         : null;
     },
 
-    async save({ orderId, razorpayOrderId, amountPaise }) {
+    async save({ orderId, razorpayOrderId, amountPaise, captureMinutes }) {
       const { error } = await supabase.from("payments").upsert(
         {
           order_id: orderId,
           razorpay_order_id: razorpayOrderId,
           amount_paise: amountPaise,
+          capture_minutes: captureMinutes,
         },
         { onConflict: "order_id", ignoreDuplicates: true },
       );

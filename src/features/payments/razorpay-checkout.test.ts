@@ -37,6 +37,7 @@ const details: Module.PaymentDetails = {
   shopName: "Kesari Oven",
   description: "Your order from Kesari Oven",
   customer: { name: "Test Shopper", phone: "9876500001" },
+  timeoutSeconds: 600,
 };
 
 describe("loadRazorpay", () => {
@@ -84,6 +85,8 @@ describe("payWithRazorpay", () => {
       currency: "INR",
       name: "Kesari Oven",
       prefill: { name: "Test Shopper", contact: "+919876500001" },
+      // The window closes when the server's hold on the order ends.
+      timeout: 600,
     });
     opened[0]!.handler({
       razorpay_payment_id: "pay_Fake1",

@@ -1,14 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { manyOrders } from "./components/order-fixtures";
+import type { PaidPage } from "./board-read";
+import {
+  manyOrders,
+  sampleOrder,
+  servePaidPage,
+} from "./components/order-fixtures";
 import { applyMove, undoMove } from "./optimistic-move";
-import type { BoardPage } from "./orders-api";
 
 // One page: orders 0–4 (placed, confirmed, packed, delivered, placed).
-function board(): BoardPage {
-  return { orders: manyOrders(5), total: 5, newer: 0 };
+function board(): PaidPage {
+  return servePaidPage(manyOrders(5), null);
 }
 
-const status = (data: BoardPage, id: string) =>
+const status = (data: PaidPage, id: string) =>
   data.orders.find((o) => o.id === id)!.status;
 
 describe("applyMove", () => {
@@ -33,6 +37,26 @@ describe("applyMove", () => {
   it("leaves the page alone for an order that isn't on it", () => {
     const data = board();
     expect(applyMove(data, "not-here", "confirmed")).toBe(data);
+  });
+
+  it("moves an order in the waiting list too, wherever its row is", () => {
+    const page = board();
+    // Waiting on another page: in the list, not among the rows.
+    const elsewhere = { ...sampleOrder, id: "waiting-elsewhere" };
+    const data = { ...page, waiting: [...page.waiting, elsewhere] };
+    const onPage = data.waiting[0]!;
+
+    const accepted = applyMove(data, elsewhere.id, "confirmed");
+    expect(accepted.waiting.at(-1)!.status).toBe("confirmed");
+    expect(accepted.orders).toBe(data.orders);
+
+    // On the page and in the list: both copies change.
+    const both = applyMove(data, onPage.id, "confirmed");
+    expect(status(both, onPage.id)).toBe("confirmed");
+    expect(both.waiting[0]!.status).toBe("confirmed");
+    expect(
+      undoMove(both, onPage.id, "placed", "confirmed").waiting[0]!.status,
+    ).toBe("placed");
   });
 });
 

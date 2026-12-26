@@ -5,10 +5,12 @@ import type { ProductCardItem } from "@/features/catalog/shelves";
 import { AddToCart } from "./add-to-cart";
 
 export function cardCartAction(shop: string) {
-  // A card's key is its product's slug (shelves.ts).
+  // The cart holds the product's id, never its slug (cart.ts).
   return function cartActionForCard(
-    item: Pick<ProductCardItem, "key" | "name">,
+    item: Pick<ProductCardItem, "productId" | "name">,
   ) {
-    return <AddToCart shop={shop} slug={item.key} name={item.name} />;
+    return (
+      <AddToCart shop={shop} productId={item.productId} name={item.name} />
+    );
   };
 }

@@ -53,6 +53,29 @@ describe("checkoutKey", () => {
     expect(checkoutKey("kesari-oven")).toMatch(UUID);
   });
 
+  // The server takes only a real UUID. A saved value that merely looks like
+  // one (36 hyphens passed an older check) was sent on every try, refused
+  // every time, and never replaced: that browser could never check out at
+  // that shop again.
+  it.each([
+    ["36 hyphens", "-".repeat(36)],
+    ["36 hex digits", "a".repeat(36)],
+    ["hyphens in the wrong places", "3b241101e2bb42558caf4136c566a962----"],
+  ])("replaces a saved key that isn't a real UUID (%s)", (_, damaged) => {
+    localStorage.setItem(
+      "thela-checkout-key:kesari-oven",
+      JSON.stringify({ key: damaged }),
+    );
+    const key = checkoutKey("kesari-oven");
+    expect(key).toMatch(UUID);
+    // Replaced once, in storage too: the next read gives the same new key.
+    expect(checkoutKey("kesari-oven")).toBe(key);
+    expect(
+      JSON.parse(localStorage.getItem("thela-checkout-key:kesari-oven") ?? "{}")
+        .key,
+    ).toBe(key);
+  });
+
   it("still keeps one key for the page when storage is blocked", () => {
     const blocked = {
       getItem: () => {
@@ -104,6 +127,48 @@ describe("newCheckoutKey", () => {
     };
     const fresh = newCheckoutKey("nandi-dairy", full);
     expect(checkoutKey("nandi-dairy", full)).toBe(fresh);
+  });
+
+  // The review's case: a key only in memory used to win for ever over a
+  // newer key another tab saved, so the two tabs sent two keys.
+  it("follows a newer key another tab saved, while its own is only in memory", () => {
+    const retired = "11111111-1111-4111-8111-111111111111";
+    const theirs = "33333333-3333-4333-8333-333333333333";
+    let stored = JSON.stringify({ key: retired });
+    const readOnly = {
+      getItem: () => stored,
+      setItem: () => {
+        throw new Error("QuotaExceededError");
+      },
+    };
+    const mine = newCheckoutKey("bhoomi-organics", readOnly);
+    expect(checkoutKey("bhoomi-organics", readOnly)).toBe(mine);
+
+    stored = JSON.stringify({ key: theirs });
+    expect(checkoutKey("bhoomi-organics", readOnly)).toBe(theirs);
+    expect(checkoutKey("bhoomi-organics", readOnly)).toBe(theirs);
+  });
+
+  // The other half: writes working again used to change nothing; the key
+  // stayed in memory until the next paid order.
+  it("saves its key once storage takes writes again", () => {
+    const saved = new Map<string, string>();
+    let writable = false;
+    const storage = {
+      getItem: (name: string) => saved.get(name) ?? null,
+      setItem: (name: string, value: string) => {
+        if (!writable) throw new Error("QuotaExceededError");
+        saved.set(name, value);
+      },
+    };
+    const mine = newCheckoutKey("shree-stores", storage);
+    expect(saved.size).toBe(0);
+
+    writable = true;
+    expect(checkoutKey("shree-stores", storage)).toBe(mine);
+    expect(
+      JSON.parse(saved.get("thela-checkout-key:shree-stores") ?? "{}").key,
+    ).toBe(mine);
   });
 
   it("reads storage again once a key has been saved there", () => {

@@ -13,6 +13,8 @@ const secret = "test-webhook-secret-not-used-anywhere";
 
 const captured = {
   event: "payment.captured",
+  // When Razorpay made the event: 2026-12-24 06:00:00 UTC.
+  created_at: 1_798_092_000,
   payload: {
     payment: {
       entity: {
@@ -92,6 +94,7 @@ describe("handleRazorpayWebhook", () => {
       razorpayOrderId: "order_Fake1",
       razorpayPaymentId: "pay_Fake1",
       amountPaise: 8500,
+      occurredAt: "2026-12-24T06:00:00.000Z",
     });
     // The log never holds the body (the shopper's contact is in it).
     expect(JSON.stringify(d.log.mock.calls)).not.toContain("9876500001");
@@ -158,8 +161,26 @@ describe("handleRazorpayWebhook", () => {
       razorpayOrderId: null,
       razorpayPaymentId: null,
       amountPaise: null,
+      occurredAt: null,
     });
   });
+
+  it.each([
+    ["missing", undefined],
+    ["in milliseconds", 1_798_092_000_000],
+    ["a string", "1798092000"],
+    ["a fraction", 1_798_092_000.5],
+  ])(
+    "records a payment whose event time is %s, with no time (the database uses now())",
+    async (_, createdAt) => {
+      const d = deps("paid");
+      const body = { ...captured, created_at: createdAt };
+      expect((await handleRazorpayWebhook(webhook(body), d)).status).toBe(200);
+      expect(d.recordEvent).toHaveBeenCalledWith(
+        expect.objectContaining({ occurredAt: null }),
+      );
+    },
+  );
 
   it("answers 500 when the database fails, so Razorpay retries", async () => {
     expect(
@@ -197,57 +218,57 @@ describe("handleRazorpayWebhook", () => {
 });
 
 describe("handleRazorpayWebhook: the receipt", () => {
-  const withReceipt = (outcome: string, result: string | Error = "sent") => ({
+  const withReceipt = (outcome: string, failure?: Error) => ({
     ...deps(outcome),
-    sendReceipt: vi.fn(async () => {
-      if (result instanceof Error) throw result;
-      return result as "sent" | "none" | "retry" | "failed";
+    sendReceiptNow: vi.fn(async () => {
+      if (failure) throw failure;
     }),
   });
 
-  it.each(["paid", "duplicate"])(
-    "sends it after a captured payment answers %s",
-    async (outcome) => {
-      const d = withReceipt(outcome);
-      expect(
-        await answer(await handleRazorpayWebhook(webhook(captured), d)),
-      ).toEqual({ status: 200, outcome });
-      expect(d.sendReceipt).toHaveBeenCalledWith("order_Fake1");
-    },
-  );
+  it("sends it straight away after a captured payment answers paid", async () => {
+    const d = withReceipt("paid");
+    expect(
+      await answer(await handleRazorpayWebhook(webhook(captured), d)),
+    ).toEqual({ status: 200, outcome: "paid" });
+    expect(d.sendReceiptNow).toHaveBeenCalledWith("order_Fake1");
+  });
 
   it.each([
+    ["a redelivery (the outbox already has it)", captured, "duplicate"],
     ["a failed payment", { ...captured, event: "payment.failed" }, "failed"],
     ["an amount mismatch", captured, "amount_mismatch"],
+    ["an unknown order", captured, "unknown_order"],
+    ["a second capture on a paid order", captured, "second_payment"],
+    ["a capture on a cancelled order", captured, "paid_after_cancel"],
+    ["a capture on a replaced checkout", captured, "paid_after_close"],
     ["an event we ignore", { event: "order.paid", payload: {} }, "ignored"],
   ])("doesn't send it after %s", async (_, body, outcome) => {
     const d = withReceipt(outcome);
     await handleRazorpayWebhook(webhook(body), d);
-    expect(d.sendReceipt).not.toHaveBeenCalled();
+    expect(d.sendReceiptNow).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ["Resend asks for a retry", "retry"],
-    ["sending throws", new Error("mark failed")],
-  ])("answers 500 when %s, so Razorpay retries", async (_, result) => {
+  it("still answers 200 when the send throws: the outbox keeps the receipt", async () => {
+    const d = withReceipt("paid", new Error("database down"));
     expect(
-      await answer(
-        await handleRazorpayWebhook(
-          webhook(captured),
-          withReceipt("paid", result),
-        ),
-      ),
-    ).toEqual({ status: 500, outcome: "receipt_not_sent" });
+      await answer(await handleRazorpayWebhook(webhook(captured), d)),
+    ).toEqual({ status: 200, outcome: "paid" });
+    expect(d.log).toHaveBeenCalledWith(
+      expect.stringContaining("left for the outbox sweep"),
+    );
   });
 
-  it("still answers 200 when the send can't succeed on a retry", async () => {
-    expect(
-      (
-        await handleRazorpayWebhook(
-          webhook(captured),
-          withReceipt("paid", "failed"),
-        )
-      ).status,
-    ).toBe(200);
+  it("doesn't try without a Razorpay order id", async () => {
+    const d = withReceipt("paid");
+    const body = {
+      ...captured,
+      payload: {
+        payment: {
+          entity: { ...captured.payload.payment.entity, order_id: undefined },
+        },
+      },
+    };
+    await handleRazorpayWebhook(webhook(body), d);
+    expect(d.sendReceiptNow).not.toHaveBeenCalled();
   });
 });

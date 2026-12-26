@@ -1,0 +1,35 @@
+# Release source: a pull request into live must come from main.
+#
+# live is what the site runs; work reaches it only as a release, a pull
+# request from main (DECISIONS 2026-12-25). GitHub has
+# no rule that limits which branch a pull request may come from, so this
+# check does it, and the live ruleset lists it as a required status check:
+# a pull request from any other branch, or from a fork, can't be merged.
+name: Release source
+
+on:
+  pull_request:
+    branches: [live]
+
+# Reads nothing, writes nothing.
+permissions: {}
+
+jobs:
+  from-main:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      # The branch name comes from whoever opened the pull request, so it is
+      # passed as an environment variable, never pasted into the script.
+      - name: The pull request comes from this repository's main
+        env:
+          HEAD_BRANCH: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          THIS_REPO: ${{ github.repository }}
+        run: |
+          if [ "$HEAD_BRANCH" != "main" ] || [ "$HEAD_REPO" != "$THIS_REPO" ]; then
+            echo "Pull requests into live must come from main in $THIS_REPO."
+            echo "This one comes from $HEAD_REPO, branch $HEAD_BRANCH."
+            exit 1
+          fi
+          echo "From main: ok."

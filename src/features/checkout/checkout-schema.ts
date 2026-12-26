@@ -45,21 +45,42 @@ export function normalizeIndianMobile(typed: string): string {
 export const MAX_ADDRESS_LENGTH = 500;
 
 /**
- * One line of an address: the ends trimmed, and any line break or run of
- * spaces inside made a single space, so a field can never become two lines
- * of the joined address (formatDeliveryAddress).
+ * Characters nobody sees, which text pasted from a chat or a web page can
+ * carry: control characters (the null character among them, which the
+ * database refuses in any text) and format characters (zero-width space,
+ * soft hyphen, byte-order mark, direction overrides). The zero-width joiner
+ * and non-joiner stay: Indian scripts use them inside words to choose how
+ * letters combine. Written with the `u` flag only (not `v`), so older
+ * phone browsers can still read this file.
  */
-const oneLine = (typed: string) => typed.trim().replace(/\s+/g, " ");
+const HIDDEN = /(?![\u200C\u200D])[\p{Cc}\p{Cf}]/gu;
+
+/** Something a person can see: a letter, digit, punctuation or symbol. */
+const VISIBLE = /[\p{L}\p{N}\p{P}\p{S}]/u;
 
 /**
- * A one-line field that must be filled in. `missing` is the message both
- * when it's blank and when it isn't sent at all (a page from before the
- * address had separate fields), so either way the answer can be read.
+ * One line of a field: hidden characters taken out, any line break or run
+ * of spaces made a single space (so an address field can never become two
+ * lines of the joined address, formatDeliveryAddress), the ends trimmed.
+ * Spaces first: line breaks are control characters too, and must become a
+ * space, not vanish and join two words.
+ */
+const oneLine = (typed: string) =>
+  typed.replace(/\s+/g, " ").replace(HIDDEN, "").replace(/ {2,}/g, " ").trim();
+
+/** A line with nothing visible left (only joiners, say) counts as empty. */
+const visibleOrEmpty = (line: string) => (VISIBLE.test(line) ? line : "");
+
+/**
+ * A one-line field that must be filled in. `missing` is the message when
+ * it's blank, when it holds nothing visible, and when it isn't sent at all
+ * (a page from before the address had separate fields), so either way the
+ * answer can be read.
  */
 function requiredLine(missing: string, max: number) {
   return z
     .string({ error: missing })
-    .transform(oneLine)
+    .transform((typed) => visibleOrEmpty(oneLine(typed)))
     .pipe(
       z
         .string()
@@ -86,17 +107,18 @@ export const addressFields = {
   /** Optional: left out or left blank both come out as "". */
   landmark: z
     .string()
-    .transform(oneLine)
+    .transform((typed) => visibleOrEmpty(oneLine(typed)))
     .pipe(z.string().max(100, { error: "Use at most 100 characters." }))
     .default(""),
   /**
-   * An Indian PIN code: 6 digits, the first never 0. Spaces go first, so
-   * "580 021" (a common way to write one) passes. [0-9], not \d: only
+   * An Indian PIN code: 6 digits, the first never 0. Spaces and hidden
+   * characters go first, so "580 021" (a common way to write one) and a
+   * pasted code with a zero-width space in it pass. [0-9], not \d: only
    * these ten digits, whatever script the keyboard is in.
    */
   pinCode: z
     .string({ error: "Enter your PIN code." })
-    .transform((typed) => typed.replace(/\s/g, ""))
+    .transform((typed) => typed.replace(/\s/g, "").replace(HIDDEN, ""))
     .pipe(
       z
         .string()
@@ -131,11 +153,8 @@ export function formatDeliveryAddress(address: DeliveryAddress): string {
 
 /** The form's fields: who is ordering and where it goes. */
 export const customerSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(1, { error: "Enter your name." })
-    .max(100, { error: "Use at most 100 characters." }),
+  /** One line, by the address fields' rule: nothing hidden, something visible. */
+  name: requiredLine("Enter your name.", 100),
   phone: z
     .string()
     .transform(normalizeIndianMobile)
@@ -166,19 +185,25 @@ export const customerSchema = z.object({
 export const CUSTOMER_FIELDS = customerSchema.keyof().options;
 export type CustomerField = (typeof CUSTOMER_FIELDS)[number];
 
+/** A cart line: the product's database id (never its slug) and how many. */
 const lineSchema = z.object({
-  slug: slugSchema,
+  productId: z.uuid(),
   quantity: z.number().int().min(1).max(MAX_QUANTITY),
 });
 
+/**
+ * The cart's key: one random id per shop and browser, kept until the
+ * cart's order is paid, so the server finds the cart's open checkout on
+ * every try, in every tab (place_order, migration checkout_per_cart). The
+ * browser checks a saved key with this same rule (checkout-key.ts), so a
+ * key the server would refuse is replaced there instead of being sent
+ * again and again.
+ */
+export const checkoutKeySchema = z.uuid();
+
 /** Everything the server action accepts: the form plus the cart. */
 export const checkoutRequestSchema = z.object({
-  /**
-   * One random id per checkout, the same on every try, so a repeated
-   * request gets the order already saved instead of a second one
-   * (create_order, migration checkout_key).
-   */
-  checkoutKey: z.uuid(),
+  checkoutKey: checkoutKeySchema,
   shop: slugSchema,
   /**
    * The form's fields, checked, then the four address fields joined into
@@ -198,9 +223,21 @@ export const checkoutRequestSchema = z.object({
     .min(1, { error: "Your cart is empty." })
     .max(MAX_ORDER_LINES)
     .refine(
-      (lines) => new Set(lines.map((line) => line.slug)).size === lines.length,
+      (lines) =>
+        new Set(lines.map((line) => line.productId)).size === lines.length,
       { error: "A product is listed twice." },
     ),
+  /**
+   * The total on the Pay button, from the page's prices: only compared with
+   * the order's own total, never used as an amount.
+   */
+  shownTotalPaise: z.number().int().min(0).max(2_147_483_647),
+  /**
+   * The quote the shopper was told about and tapped Pay again for: the id
+   * of the order whose new total the server named (`total_changed`). Null
+   * until then; the page drops it when the cart changes.
+   */
+  acceptedQuote: z.uuid().nullable(),
 });
 
 /** The form's values as typed (before trimming and phone clean-up). */

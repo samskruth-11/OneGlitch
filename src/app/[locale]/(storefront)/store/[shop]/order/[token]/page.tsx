@@ -21,8 +21,10 @@ import { PackageSearch } from "lucide-react";
 import { Suspense } from "react";
 import { NextIntlClientProvider, useTranslations } from "next-intl";
 import { getLocale, getMessages, getTranslations } from "next-intl/server";
+import { BreadcrumbSkeleton } from "@/components/ui/breadcrumb";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
+import { ShopBreadcrumb } from "@/features/catalog/components/shop-breadcrumb";
 import { shopPath } from "@/features/catalog/paths";
 import { getShop } from "@/features/catalog/server/shops";
 import { getPathname } from "@/features/i18n/navigation";
@@ -49,7 +51,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default function OrderPage({ params }: Props) {
   const t = useTranslations("Order");
   return (
-    <Suspense fallback={<OrderStatusSkeleton label={t("loading")} />}>
+    <Suspense
+      fallback={
+        <>
+          <BreadcrumbSkeleton />
+          <OrderStatusSkeleton label={t("loading")} />
+        </>
+      }
+    >
       <OrderContent params={params} />
     </Suspense>
   );
@@ -61,41 +70,52 @@ async function OrderContent({ params }: Pick<Props, "params">) {
   // read and then cut it off, logging "order_status failed" with no code.
   await connection();
   const { shop: slug, token } = await params;
-  const [result, locale, messages, t] = await Promise.all([
+  const [result, shop, locale, messages, t] = await Promise.all([
     loadOrderStatus(token, readOrderStatus),
+    getShop(slug),
     getLocale(),
     getMessages(),
     getTranslations("Order"),
   ]);
   const shopHref = getPathname({ href: shopPath(slug), locale });
+  // All shops / the shop / Your order: the way back to the shop from here.
+  // The URL's shop always exists (the proxy and the layout answer 404
+  // otherwise); the check keeps the types honest.
+  const trail = shop && <ShopBreadcrumb shop={shop} page={t("crumb")} />;
 
   if (result.kind === "unavailable") {
     throw new Error("The order's status couldn't be read");
   }
   if (result.kind === "not_found" || result.status.shop.slug !== slug) {
     return (
-      <EmptyState
-        titleAs="h1"
-        icon={<PackageSearch />}
-        title={t("notFoundTitle")}
-        description={t("notFoundDescription")}
-        action={
-          <Button asChild variant="outline">
-            <Link href={shopHref}>{t("notFoundAction")}</Link>
-          </Button>
-        }
-      />
+      <>
+        {trail}
+        <EmptyState
+          titleAs="h1"
+          icon={<PackageSearch />}
+          title={t("notFoundTitle")}
+          description={t("notFoundDescription")}
+          action={
+            <Button asChild variant="outline">
+              <Link href={shopHref}>{t("notFoundAction")}</Link>
+            </Button>
+          }
+        />
+      </>
     );
   }
 
   return (
-    <NextIntlClientProvider messages={{ Order: messages.Order }}>
-      <LiveOrderStatus
-        token={token}
-        topic={orderTopic(token)}
-        initial={result.status}
-        shopHref={shopHref}
-      />
-    </NextIntlClientProvider>
+    <>
+      {trail}
+      <NextIntlClientProvider messages={{ Order: messages.Order }}>
+        <LiveOrderStatus
+          token={token}
+          topic={orderTopic(token)}
+          initial={result.status}
+          shopHref={shopHref}
+        />
+      </NextIntlClientProvider>
+    </>
   );
 }

@@ -1,5 +1,67 @@
-// Fictional orders for the board's stories (not used by the app).
+// Fictional orders for the board's stories and tests (not used by the app).
 import type { AdminOrder } from "../admin-order";
+import {
+  type BoardCursor,
+  PAGE_SIZE,
+  firstPosition,
+  pageEdges,
+} from "../board-cursor";
+import type { PaidPage } from "../board-read";
+import { WAITING_READ } from "../waiting-orders";
+
+/** Newest paid first, ties by id, as `paid_at desc, id desc` sorts. */
+function byPaidTime(a: AdminOrder, b: AdminOrder) {
+  const at = Date.parse(b.paidAt ?? "") - Date.parse(a.paidAt ?? "");
+  return at !== 0 ? at : a.id < b.id ? 1 : a.id > b.id ? -1 : 0;
+}
+
+/**
+ * A page of `all` (paid orders) as the database serves it for `cursor`:
+ * the same keyset rule as board-read.ts, over an array, for the stories'
+ * and tests' fake reads.
+ */
+export function servePaidPage(
+  all: readonly AdminOrder[],
+  cursor: BoardCursor | null,
+): PaidPage {
+  const sorted = all.filter((o) => o.paidAt).sort(byPaidTime);
+  const mark = cursor && {
+    ...sampleOrder,
+    id: cursor.id,
+    paidAt: cursor.paidAt,
+  };
+  // byPaidTime(o, mark) < 0: o comes before the cursor (paid later).
+  const past = !mark
+    ? sorted
+    : sorted.filter((o) =>
+        cursor.dir === "before"
+          ? byPaidTime(o, mark) > 0
+          : byPaidTime(o, mark) < 0,
+      );
+  const orders =
+    cursor?.dir === "after" ? past.slice(-PAGE_SIZE) : past.slice(0, PAGE_SIZE);
+  const counts = {
+    total: sorted.length,
+    beyond: past.length,
+    rows: orders.length,
+  };
+  return {
+    orders,
+    // As readWaiting serves them, on page 1 only: still "New", longest
+    // waiting first.
+    waiting: cursor
+      ? []
+      : sorted
+          .filter((o) => o.status === "placed")
+          .sort((a, b) => Date.parse(a.placedAt) - Date.parse(b.placedAt))
+          .slice(0, WAITING_READ),
+    total: sorted.length,
+    refunded: sorted.filter((o) => o.refund).length,
+    first: firstPosition(cursor, counts),
+    ...pageEdges(cursor, counts),
+    atTop: cursor?.dir === "after" && past.length <= PAGE_SIZE,
+  };
+}
 
 export const sampleOrder: AdminOrder = {
   id: "0b7c2f4e-8a51-4d8a-9a51-2f4b0c9d1e23",
@@ -13,6 +75,7 @@ export const sampleOrder: AdminOrder = {
     "12, Sai Residency\n2nd Cross, Vidyanagar\nLandmark: Near the bus stop\n580031",
   status: "placed",
   statusChangedAt: "2026-12-12T05:31:00+00:00",
+  refund: null,
   totalPaise: 13000,
   lines: [
     { name: { en: "Milk bread" }, quantity: 2 },
@@ -38,6 +101,22 @@ export const longAddressOrder: AdminOrder = {
     "Gate code 4471; ring the second bell",
     "Leave with the security guard if nobody answers",
   ].join("\n"),
+};
+
+/** `count` letters with no space or hyphen to break at. */
+const unbroken = (count: number) =>
+  "Kulkarni".repeat(Math.ceil(count / 8)).slice(0, count);
+
+/**
+ * Valid input at its longest, written as single words: a 100-letter name
+ * and 100- and 150-letter address lines (the checkout's own limits). No
+ * space to wrap at, so only `break-words` keeps them inside the row.
+ */
+export const longWordsOrder: AdminOrder = {
+  ...sampleOrder,
+  id: "9e3d1c5a-7b2f-4e8a-b6d4-1f0a2c3e5d7b",
+  customer: { name: unbroken(100), phone: "9876543210" },
+  address: [unbroken(100), unbroken(150), "580031"].join("\n"),
 };
 
 /**
@@ -90,7 +169,11 @@ export function manyOrders(count: number, start = 0): AdminOrder[] {
         name: NAMES[n % NAMES.length]!,
         phone: `90000${String(n + 1).padStart(5, "0")}`,
       },
-      status: STATUSES[n % STATUSES.length]!,
+      // In a list longer than a page, only its first page holds orders
+      // still "New", as on a real day: an older one would be listed above
+      // the board's table (waiting-orders.ts). A single page of orders
+      // (whatever `start`) keeps the full spread of statuses.
+      status: STATUSES[i >= PAGE_SIZE && n % 4 === 0 ? 3 : n % 4]!,
       totalPaise: 4000 + (n % 7) * 1500,
       lines: Array.from({ length: 1 + (n % 5) }, (_, k) => ({
         name: { en: PRODUCTS[(n + k) % PRODUCTS.length]! },

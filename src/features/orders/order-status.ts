@@ -27,6 +27,12 @@ export const orderStatusSchema = z.object({
   /** null when the payment never started. */
   payment: z.enum(payment_status).nullable(),
   delivery: z.enum(delivery_status),
+  /**
+   * Why the payment was refunded (payments.refund_reason): the shop
+   * cancelled the order, or the payment came through on a checkout already
+   * replaced by a newer one. Missing or null: not refunded.
+   */
+  refund: z.enum(["cancelled", "replaced"]).nullish(),
   /** When the status last moved. */
   updatedAt: z.iso.datetime({ offset: true }),
   lines: z.array(
@@ -52,6 +58,10 @@ export type OrderStep = (typeof ORDER_STEPS)[number];
 
 export type OrderProgress =
   | { kind: "cancelled" }
+  /** Cancelled by the shop after it was paid; the payment was refunded. */
+  | { kind: "refunded" }
+  /** A checkout the shopper replaced; its late payment was refunded. */
+  | { kind: "replaced" }
   | { kind: "payment_failed" }
   | {
       kind: "progress";
@@ -73,7 +83,11 @@ const DELIVERY_STEPS: Record<OrderStatus["delivery"], readonly OrderStep[]> = {
 };
 
 export function orderProgress(status: OrderStatus): OrderProgress {
-  if (status.delivery === "cancelled") return { kind: "cancelled" };
+  if (status.delivery === "cancelled") {
+    if (status.refund === "replaced") return { kind: "replaced" };
+    if (status.refund === "cancelled") return { kind: "refunded" };
+    return { kind: "cancelled" };
+  }
   // A failed payment matters only until the shop moves the order on (the
   // shopper may have paid on a second try; the webhook then marks it paid).
   if (status.payment === "failed" && status.delivery === "placed") {

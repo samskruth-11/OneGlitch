@@ -1,6 +1,6 @@
 // One order as the orders board shows it, and the pure pieces around the
 // board's database calls (orders-api.ts): checking a row's shape and
-// turning a refused move into a reason. The pages are in order-pages.ts.
+// turning a refused move into a reason. The pages are in board-cursor.ts.
 //
 // Rows come from the browser's Supabase client as the signed-in owner, so
 // RLS (migration 20261212110000_member_orders) has already limited them to
@@ -25,20 +25,33 @@ const deliverySchema = z.object({
   updated_at: z.string(),
 });
 
-const paymentSchema = z.object({ paid_at: z.string().nullable() });
+/**
+ * Why a paid order's money went back: the shop cancelled it, or the shopper
+ * replaced the checkout with a newer one and this payment came in late
+ * (Razorpay took it; it was refunded at once). Null: not refunded.
+ */
+export type RefundReason = "cancelled" | "replaced";
+
+const paymentSchema = z.object({
+  refund_reason: z.enum(["cancelled", "replaced"]).nullable(),
+});
 
 export const orderRowSchema = z.object({
   id: z.uuid(),
   created_at: z.string(),
+  // The order's own copy of its payment's paid time (a trigger keeps it;
+  // never changed once set). The board lists only orders that have one.
+  paid_at: z.string().nullable(),
   customer_name: z.string(),
   customer_phone: z.string(),
   total_paise: z.number().int(),
-  // One delivery and one payment per order (a primary key, and the unique
-  // order_id from one_payment_per_order). PostgREST returns an embedded
-  // one-to-one row as an object (seen live for payments), but a list when it
-  // can't tell: accept both.
+  // One delivery per order (its primary key is order_id). PostgREST returns
+  // an embedded one-to-one row as an object (seen live for payments), but a
+  // list when it can't tell: accept both.
   deliveries: z.union([deliverySchema, z.array(deliverySchema).length(1)]),
-  payments: z.union([paymentSchema, z.array(paymentSchema)]),
+  // At most one payment per order (unique order_id). Embedded as an object
+  // (seen live), a list when PostgREST can't tell, or null if none is seen.
+  payments: z.union([paymentSchema, z.array(paymentSchema).max(1)]).nullable(),
   order_items: z.array(
     z.object({
       product_name: localizedTextSchema,
@@ -56,6 +69,8 @@ export type AdminOrder = {
   address: string;
   status: DeliveryStatus;
   statusChangedAt: string;
+  /** Refunded, and why; null when the money is with the shop. */
+  refund: RefundReason | null;
   totalPaise: number;
   lines: { name: z.infer<typeof localizedTextSchema>; quantity: number }[];
 };
@@ -69,7 +84,8 @@ export function toAdminOrder(row: unknown): AdminOrder {
   return {
     id: r.id,
     placedAt: r.created_at,
-    paidAt: payment?.paid_at ?? null,
+    paidAt: r.paid_at,
+    refund: payment?.refund_reason ?? null,
     customer: { name: r.customer_name, phone: r.customer_phone },
     address: delivery.address,
     status: delivery.status,
@@ -79,6 +95,23 @@ export function toAdminOrder(row: unknown): AdminOrder {
       .map((i) => ({ name: i.product_name, quantity: i.qty }))
       .sort((a, b) => (a.name.en ?? "").localeCompare(b.name.en ?? "")),
   };
+}
+
+// The board's second read starts from the deliveries (board-read.ts,
+// readWaiting): a delivery row with its order inside it, the other way
+// round from a page's rows.
+const waitingRowSchema = deliverySchema.extend({
+  orders: z.union([
+    orderRowSchema.omit({ deliveries: true }),
+    z.array(orderRowSchema.omit({ deliveries: true })).length(1),
+  ]),
+});
+
+/** A delivery row with its order embedded, as the same AdminOrder. */
+export function toWaitingOrder(row: unknown): AdminOrder {
+  const { orders, ...delivery } = waitingRowSchema.parse(row);
+  const order = Array.isArray(orders) ? orders[0]! : orders;
+  return toAdminOrder({ ...order, deliveries: delivery });
 }
 
 /**

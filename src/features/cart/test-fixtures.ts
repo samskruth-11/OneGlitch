@@ -4,13 +4,28 @@
 import type { CartProduct } from "./cart-view";
 
 /**
- * A CartProduct with plain defaults (named after its slug, ₹40, in stock,
- * no photo): pass only what the test is about.
+ * A made-up product id for a slug, always the same one, shaped like a real
+ * id (a uuid): tests and stories name products by slug and get the id the
+ * cart holds from this.
+ */
+export function idOf(slug: string): string {
+  let hash = 0x811c9dc5;
+  for (const char of slug) {
+    hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193) >>> 0;
+  }
+  const hex = hash.toString(16).padStart(8, "0");
+  return `${hex}-0000-4000-8000-${hex}0000`;
+}
+
+/**
+ * A CartProduct with plain defaults (named after its slug, its id from
+ * idOf, ₹40, in stock, no photo): pass only what the test is about.
  */
 export function cartProduct(
   product: Pick<CartProduct, "slug"> & Partial<CartProduct>,
 ): CartProduct {
   return {
+    id: idOf(product.slug),
     name: product.slug,
     pricePaise: 4000,
     inStock: true,

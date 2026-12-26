@@ -40,6 +40,7 @@ describe("sortProducts", () => {
   ];
   const product = (slug: string, categorySlug: string | null) =>
     ({
+      id: `id-${slug}`,
       slug,
       categorySlug,
       name: { en: slug },

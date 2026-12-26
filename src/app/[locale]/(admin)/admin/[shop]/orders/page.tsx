@@ -1,5 +1,6 @@
-// /admin/<shop>/orders: the shop's orders board (Step 32), in pages of 10
-// (?page=3; item 10, 14 Dec 2026).
+// /admin/<shop>/orders: the shop's orders board (Step 32), newest paid
+// first, in pages of 10 (`?before=` / `?after=` a paid order: keyset
+// paging, board-cursor.ts).
 //
 // Rendering, in order:
 //   1. The proxy has sent a signed-out visitor to the sign-in page.
@@ -9,8 +10,7 @@
 //   3. requireShopMember checks the signed-in user runs this shop (404 if
 //      not), then the page in the URL is read on the server with the
 //      session client (RLS), so the board arrives filled, without a spinner.
-//      A later page opened directly is pinned at this read's time, so new
-//      orders don't shift it (order-pages.ts, anchorFor).
+//      A malformed cursor is page 1 (parseCursor), never an error.
 //   4. In the browser, UrlOrdersBoard takes over: live updates, moves, and
 //      other pages fetched from the browser as the owner pages through
 //      (the URL changes without a server round trip). Its words come in
@@ -25,8 +25,12 @@ import { requireShopMember } from "@/features/admin/server/admin-session";
 import { shopTopic } from "@/features/admin-orders/admin-order";
 import { TableSkeleton } from "@/features/admin-orders/components/board-parts";
 import { UrlOrdersBoard } from "@/features/admin-orders/components/url-orders-board";
-import { PAGE_PARAM, parsePage } from "@/features/admin-orders/order-pages";
-import { fetchBoardPage } from "@/features/admin-orders/orders-api";
+import {
+  AFTER_PARAM,
+  BEFORE_PARAM,
+  parseCursor,
+} from "@/features/admin-orders/board-cursor";
+import { fetchPaidPage } from "@/features/admin-orders/board-read";
 import { Link } from "@/features/i18n/navigation";
 import { QueryProvider } from "@/lib/query/query-provider";
 import { createSessionClient } from "@/lib/supabase/server";
@@ -65,11 +69,10 @@ async function Board({ params, searchParams }: Props) {
   // After requireShopMember: its connection() makes this a real request,
   // so reading the clock is allowed.
   const openedAt = new Date().toISOString();
-  const page = parsePage(search[PAGE_PARAM]);
-  const view = { page, asOf: page > 1 ? openedAt : null };
+  const cursor = parseCursor(search[BEFORE_PARAM], search[AFTER_PARAM]);
   const supabase = await createSessionClient();
   const [data, messages] = await Promise.all([
-    fetchBoardPage(supabase, shop.id, view),
+    fetchPaidPage(supabase, shop.id, cursor),
     getMessages(),
   ]);
 
@@ -82,7 +85,7 @@ async function Board({ params, searchParams }: Props) {
             <UrlOrdersBoard
               shopId={shop.id}
               topic={shopTopic(shop.id)}
-              initial={{ view, data, openedAt }}
+              initial={{ cursor, data, openedAt }}
             />
           </div>
         </QueryProvider>

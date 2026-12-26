@@ -2,7 +2,10 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { quantityOf } from "../cart";
 import { useCartStore } from "../cart-store";
+import { idOf } from "../test-fixtures";
 import { AddToCart } from "./add-to-cart";
+
+const PAV = idOf("ladi-pav");
 
 afterEach(() => {
   act(() => useCartStore.setState({ carts: {} }));
@@ -10,13 +13,13 @@ afterEach(() => {
 });
 
 const inCart = () =>
-  quantityOf(useCartStore.getState().carts, "kesari-oven", "ladi-pav");
+  quantityOf(useCartStore.getState().carts, "kesari-oven", PAV);
 
 const renderControl = (appearance?: "card" | "page") =>
   render(
     <AddToCart
       shop="kesari-oven"
-      slug="ladi-pav"
+      productId={PAV}
       name="Ladi pav"
       appearance={appearance}
     />,
@@ -54,9 +57,7 @@ describe("AddToCart", () => {
     renderControl();
     const add = screen.getByRole("button", { name: "Add Ladi pav to cart" });
 
-    act(() =>
-      useCartStore.getState().setQuantity("kesari-oven", "ladi-pav", 3),
-    );
+    act(() => useCartStore.getState().setQuantity("kesari-oven", PAV, 3));
     expect(
       screen.getByRole("group", { name: "Quantity of Ladi pav" }),
     ).toHaveTextContent("3");

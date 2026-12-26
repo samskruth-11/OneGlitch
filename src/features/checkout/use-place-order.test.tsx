@@ -3,7 +3,11 @@ import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useCartStore } from "@/features/cart/cart-store";
 import { cartView } from "@/features/cart/cart-view";
-import { bakeryProducts, cartProduct } from "@/features/cart/test-fixtures";
+import {
+  bakeryProducts,
+  cartProduct,
+  idOf,
+} from "@/features/cart/test-fixtures";
 import { IntlProvider } from "@/features/i18n/test-utils";
 import { checkoutKey } from "./checkout-key";
 import { lastOrderToken } from "./last-order";
@@ -12,14 +16,38 @@ import { usePlaceOrder } from "./use-place-order";
 // The real actions run on the server (headers, the admin client, the
 // Razorpay secret); the router needs Next.js; Razorpay's window needs
 // Razorpay. All four are replaced with fakes that record calls.
-const { placeOrderAction, confirmPaymentAction, refresh, payWithRazorpay } =
-  vi.hoisted(() => ({
-    placeOrderAction: vi.fn(),
-    confirmPaymentAction: vi.fn(),
-    refresh: vi.fn(),
-    payWithRazorpay: vi.fn(),
-  }));
-vi.mock("./server/place-order-action", () => ({ placeOrderAction }));
+const {
+  placeOrderAction,
+  releasePaymentWindowAction,
+  confirmPaymentAction,
+  refresh,
+  payWithRazorpay,
+} = vi.hoisted(() => ({
+  placeOrderAction: vi.fn(),
+  releasePaymentWindowAction: vi.fn(async () => {}),
+  confirmPaymentAction: vi.fn(),
+  refresh: vi.fn(),
+  payWithRazorpay: vi.fn(),
+}));
+vi.mock("./server/place-order-action", () => ({
+  placeOrderAction,
+  releasePaymentWindowAction,
+}));
+// The poller has its own tests (use-payment-settled.test.tsx); here it
+// records which order it would watch and lets a test settle it.
+const settle = vi.hoisted(() => ({
+  token: null as string | null,
+  onSettled: (() => {}) as (how: "paid" | "failed") => void,
+}));
+vi.mock("./use-payment-settled", () => ({
+  usePaymentSettled: (
+    order: { viewToken: string } | null,
+    onSettled: (how: "paid" | "failed") => void,
+  ) => {
+    settle.token = order?.viewToken ?? null;
+    settle.onSettled = onSettled;
+  },
+}));
 vi.mock("@/features/payments/server/confirm-payment-action", () => ({
   confirmPaymentAction,
 }));
@@ -38,9 +66,9 @@ const razorpayPaid = {
 
 const view = cartView(
   [
-    { slug: "ladi-pav", quantity: 2 },
-    { slug: "plum-cake", quantity: 1 },
-    { slug: "milk-bread", quantity: 1 },
+    { productId: idOf("ladi-pav"), quantity: 2 },
+    { productId: idOf("plum-cake"), quantity: 1 },
+    { productId: idOf("milk-bread"), quantity: 1 },
   ],
   bakeryProducts,
 );
@@ -69,6 +97,7 @@ function setup(cart = view) {
 
 beforeEach(() => {
   placeOrderAction.mockReset();
+  releasePaymentWindowAction.mockClear();
   confirmPaymentAction.mockReset();
   refresh.mockReset();
   payWithRazorpay.mockReset();
@@ -78,9 +107,8 @@ beforeEach(() => {
 });
 
 /**
- * A saved order whose payment is ready to open in Razorpay's window. Its
- * total is the view's (2 × ₹40 + ₹45.50): the page opens the window only
- * for the amount its Pay button showed.
+ * The cart's order, its payment window handed out (the server checked its
+ * total against the Pay button's: 2 × ₹40 + ₹45.50).
  */
 const saved = {
   ok: true,
@@ -90,8 +118,12 @@ const saved = {
     keyId: "rzp_test_FakeKey0123",
     razorpayOrderId: "order_Fake1",
     amountPaise: 12550,
+    windowId: "9d0e1f2a-3b4c-4d5e-8f6a-7b8c9d0e1f2a",
+    windowSeconds: 600,
   },
 };
+
+const QUOTE = "8b1f7c56-3c1e-4d8a-9a51-2f4b0c9d1e23";
 
 /** The checkout key each call to the action carried, in order. */
 const sentKeys = () =>
@@ -110,10 +142,14 @@ describe("usePlaceOrder", () => {
       checkoutKey: expect.stringMatching(/^[0-9a-f-]{36}$/),
       shop: "kesari-oven",
       customer,
+      // By product id, never by slug; the sold-out cake isn't sent.
       lines: [
-        { slug: "ladi-pav", quantity: 2 },
-        { slug: "milk-bread", quantity: 1 },
+        { productId: idOf("ladi-pav"), quantity: 2 },
+        { productId: idOf("milk-bread"), quantity: 1 },
       ],
+      // Only compared with the order's total on the server.
+      shownTotalPaise: 12550,
+      acceptedQuote: null,
     });
   });
 
@@ -131,23 +167,71 @@ describe("usePlaceOrder", () => {
     expect(rest).toEqual([first, first]);
   });
 
-  it("starts a new key once when the old one placed a different order", async () => {
-    placeOrderAction
-      .mockResolvedValueOnce({ ok: false, reason: "checkout_key_reused" })
-      .mockResolvedValueOnce({
-        ok: true,
-        order: { orderId: "o2", viewToken: "t2", totalPaise: 8000 },
-        payment: { kind: "paid" },
-      });
+  // The server holds the cart's checkout and decides when an order is
+  // replaced. The page used to answer a refusal by making a new key and
+  // sending again (the review's "rotate-and-retry"), which could start a
+  // second order while the first was still payable in another tab.
+  // The cart's earlier order was paid with other details (a shared
+  // device): the server keeps that order as the old key's checkout, so the
+  // page moves to a new key; nothing about the order is shown, and the
+  // cart is left alone for the next tap to order.
+  it("starts a new key after 'paid earlier', keeping the cart", async () => {
+    act(() =>
+      useCartStore.setState({
+        carts: {
+          "kesari-oven": [{ productId: idOf("ladi-pav"), quantity: 2 }],
+        },
+      }),
+    );
+    placeOrderAction.mockResolvedValue({ ok: false, reason: "paid_earlier" });
     const result = setup();
+    const keyBefore = checkoutKey("kesari-oven");
 
     const outcome = await act(() => result.current.onSubmit(customer));
 
+    expect(outcome).toEqual({
+      message: expect.stringContaining("already been paid"),
+    });
+    expect(checkoutKey("kesari-oven")).not.toBe(keyBefore);
+    expect(useCartStore.getState().carts["kesari-oven"]).toHaveLength(1);
+    expect(result.current.alreadyPaid).toBeNull();
+  });
+
+  // Another cart's order for this number may be mid-payment. Nothing is
+  // changed and nothing about that order is shown.
+  it("says the number may be mid-payment, changing nothing", async () => {
+    act(() =>
+      useCartStore.setState({
+        carts: {
+          "kesari-oven": [{ productId: idOf("ladi-pav"), quantity: 2 }],
+        },
+      }),
+    );
+    placeOrderAction.mockResolvedValue({ ok: false, reason: "phone_busy" });
+    const result = setup();
+    const keyBefore = checkoutKey("kesari-oven");
+
+    expect(await act(() => result.current.onSubmit(customer))).toEqual({
+      message:
+        "A payment with this mobile number may still be in progress at this shop. Check your messages or email for a receipt, or try again in about 15 minutes. Your cart is kept.",
+    });
+    expect(checkoutKey("kesari-oven")).toBe(keyBefore);
+    expect(useCartStore.getState().carts["kesari-oven"]).toHaveLength(1);
+  });
+
+  it("never makes a new key or sends twice on its own", async () => {
+    placeOrderAction.mockResolvedValue({
+      ok: false,
+      reason: "payment_in_progress",
+    });
+    const result = setup();
+
+    await act(() => result.current.onSubmit(customer));
+    await act(() => result.current.onSubmit(customer));
+
+    const [first, second] = sentKeys();
     expect(sentKeys()).toHaveLength(2);
-    const [old, fresh] = sentKeys();
-    expect(fresh).not.toBe(old);
-    expect(outcome).toBeUndefined();
-    expect(result.current.paid?.order.orderId).toBe("o2");
+    expect(second).toBe(first);
   });
 
   // The shopper approved an earlier payment and this page never
@@ -156,14 +240,16 @@ describe("usePlaceOrder", () => {
     const viewToken = "0123456789abcdef0123456789abcdef";
     act(() =>
       useCartStore.setState({
-        carts: { "kesari-oven": [{ slug: "ladi-pav", quantity: 3 }] },
+        carts: {
+          "kesari-oven": [{ productId: idOf("ladi-pav"), quantity: 3 }],
+        },
       }),
     );
     placeOrderAction.mockResolvedValue({
       ok: false,
       reason: "already_paid",
       viewToken,
-      lines: [{ slug: "ladi-pav", quantity: 3 }],
+      lines: [{ productId: idOf("ladi-pav"), quantity: 3 }],
     });
     const result = setup();
     const keyBefore = checkoutKey("kesari-oven");
@@ -189,8 +275,8 @@ describe("usePlaceOrder", () => {
       useCartStore.setState({
         carts: {
           "kesari-oven": [
-            { slug: "ladi-pav", quantity: 3 },
-            { slug: "milk-bread", quantity: 1 },
+            { productId: idOf("ladi-pav"), quantity: 3 },
+            { productId: idOf("milk-bread"), quantity: 1 },
           ],
         },
       }),
@@ -199,15 +285,15 @@ describe("usePlaceOrder", () => {
       ok: false,
       reason: "already_paid",
       viewToken: "0123456789abcdef0123456789abcdef",
-      lines: [{ slug: "ladi-pav", quantity: 2 }],
+      lines: [{ productId: idOf("ladi-pav"), quantity: 2 }],
     });
     const result = setup();
 
     await act(() => result.current.onSubmit(customer));
 
     expect(useCartStore.getState().carts["kesari-oven"]).toEqual([
-      { slug: "ladi-pav", quantity: 1 },
-      { slug: "milk-bread", quantity: 1 },
+      { productId: idOf("ladi-pav"), quantity: 1 },
+      { productId: idOf("milk-bread"), quantity: 1 },
     ]);
   });
 
@@ -216,13 +302,10 @@ describe("usePlaceOrder", () => {
   // shopper was told the shop's list had changed and to try again, which
   // could never work. Now the page says the real reason and sends nothing.
   it("says an order holds at most 50 different items, and sends nothing", async () => {
-    const lines = Array.from({ length: 51 }, (_, i) => ({
-      slug: `item-${i + 1}`,
-      quantity: 1,
-    }));
+    const slugs = Array.from({ length: 51 }, (_, i) => `item-${i + 1}`);
     const big = cartView(
-      lines,
-      lines.map(({ slug }) => cartProduct({ slug })),
+      slugs.map((slug) => ({ productId: idOf(slug), quantity: 1 })),
+      slugs.map((slug) => cartProduct({ slug })),
     );
     const result = setup(big);
 
@@ -238,7 +321,9 @@ describe("usePlaceOrder", () => {
   it("asks the shopper to wait while an earlier payment is still going through", async () => {
     act(() =>
       useCartStore.setState({
-        carts: { "kesari-oven": [{ slug: "ladi-pav", quantity: 3 }] },
+        carts: {
+          "kesari-oven": [{ productId: idOf("ladi-pav"), quantity: 3 }],
+        },
       }),
     );
     placeOrderAction.mockResolvedValue({
@@ -259,11 +344,12 @@ describe("usePlaceOrder", () => {
   });
 
   // The button said "Pay ₹125.50"; the server's order is ₹130.
-  it("doesn't open the window for a total the shopper wasn't shown", async () => {
+  it("says the new total, then sends back the server's quote for this cart", async () => {
     placeOrderAction.mockResolvedValue({
-      ...saved,
-      order: { ...saved.order, totalPaise: 13000 },
-      payment: { ...saved.payment, amountPaise: 13000 },
+      ok: false,
+      reason: "total_changed",
+      totalPaise: 13000,
+      quote: QUOTE,
     });
     const result = setup();
 
@@ -273,18 +359,42 @@ describe("usePlaceOrder", () => {
     });
     expect(payWithRazorpay).not.toHaveBeenCalled();
     expect(refresh).toHaveBeenCalledOnce();
-    expect(result.current.paid).toBeNull();
 
-    // The refresh didn't bring the new price (this view still says ₹125.50:
-    // a cached catalogue that missed the change). Told once is enough: the
-    // next tap, for the amount they were told, opens the window. Otherwise
-    // they could never pay (found in a code review).
-    payWithRazorpay.mockResolvedValue({ kind: "dismissed" });
+    // The refresh didn't bring the new price (a cached catalogue that
+    // missed the change): the next tap, for the same cart, names the quote
+    // the shopper was told about, and the server goes ahead for it.
     await act(() => result.current.onSubmit(customer));
-    expect(payWithRazorpay).toHaveBeenCalledWith(
-      expect.objectContaining({ amountPaise: 13000 }),
+    expect(placeOrderAction).toHaveBeenLastCalledWith(
+      expect.objectContaining({ acceptedQuote: QUOTE }),
     );
-    expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  // The review's case: told about cart A's total, then cart B. Accepting
+  // A's total must not accept B's, even when the numbers match.
+  it("drops the quote when the cart changes", async () => {
+    placeOrderAction.mockResolvedValue({
+      ok: false,
+      reason: "total_changed",
+      totalPaise: 13000,
+      quote: QUOTE,
+    });
+    let cart = view;
+    const result = renderHook(
+      () => usePlaceOrder({ shop: "kesari-oven", shopName: "K", view: cart }),
+      { wrapper: IntlProvider },
+    );
+    await act(() => result.result.current.onSubmit(customer));
+
+    cart = cartView(
+      [{ productId: idOf("milk-bread"), quantity: 2 }],
+      bakeryProducts,
+    );
+    result.rerender();
+    await act(() => result.result.current.onSubmit(customer));
+
+    expect(placeOrderAction).toHaveBeenLastCalledWith(
+      expect.objectContaining({ acceptedQuote: null }),
+    );
   });
 
   // Found in a code review: the shopper leaves while our server
@@ -342,6 +452,8 @@ describe("usePlaceOrder", () => {
       shopName: "Kesari Oven",
       description: "Your order from Kesari Oven",
       customer: { name: "Asha Rao", phone: "9876543210" },
+      // The window closes when the server's hold on the order ends.
+      timeoutSeconds: 600,
     });
   });
 
@@ -349,8 +461,8 @@ describe("usePlaceOrder", () => {
     act(() =>
       useCartStore.setState({
         carts: {
-          "kesari-oven": [{ slug: "ladi-pav", quantity: 2 }],
-          "mallige-flowers": [{ slug: "jasmine", quantity: 1 }],
+          "kesari-oven": [{ productId: idOf("ladi-pav"), quantity: 2 }],
+          "mallige-flowers": [{ productId: idOf("jasmine"), quantity: 1 }],
         },
       }),
     );
@@ -364,7 +476,7 @@ describe("usePlaceOrder", () => {
 
     expect(outcome).toBeUndefined();
     expect(useCartStore.getState().carts).toEqual({
-      "mallige-flowers": [{ slug: "jasmine", quantity: 1 }],
+      "mallige-flowers": [{ productId: idOf("jasmine"), quantity: 1 }],
     });
     expect(checkoutKey("kesari-oven")).not.toBe(keyBefore);
   });
@@ -387,30 +499,112 @@ describe("usePlaceOrder", () => {
     // were ordered (not the sold-out cake), the server's total, the address.
     expect(result.current.paid).toEqual({
       order: saved.order,
-      confirmed: true,
+      status: "paid",
       lines: [
-        { slug: "ladi-pav", name: "Ladi pav (6 pcs)", quantity: 2 },
-        { slug: "milk-bread", name: "Milk bread, 400 g", quantity: 1 },
+        {
+          productId: idOf("ladi-pav"),
+          name: "Ladi pav (6 pcs)",
+          quantity: 2,
+        },
+        {
+          productId: idOf("milk-bread"),
+          name: "Milk bread, 400 g",
+          quantity: 1,
+        },
       ],
       customer,
     });
   });
 
-  it.each([
-    ["the check says no", () => Promise.resolve({ confirmed: false })],
-    ["the check can't be reached", () => Promise.reject(new Error("offline"))],
-  ])("still shows the order, unconfirmed, when %s", async (_, answer) => {
-    placeOrderAction.mockResolvedValue(saved);
-    payWithRazorpay.mockResolvedValue(razorpayPaid);
-    confirmPaymentAction.mockImplementation(answer);
-    const result = setup();
+  // Authorised is not paid. The window's "paid" used to empty the cart and
+  // say "Payment received" whatever the check said, the check failing too.
+  describe("until Razorpay captures the payment", () => {
+    it.each([
+      [
+        "authorised, not captured",
+        () => Promise.resolve({ confirmed: false, reason: "not_captured" }),
+      ],
+      [
+        "the check can't be reached",
+        () => Promise.reject(new Error("offline")),
+      ],
+    ])(
+      "says on its way and keeps the cart and key when %s",
+      async (_, answer) => {
+        act(() =>
+          useCartStore.setState({
+            carts: {
+              "kesari-oven": [{ productId: idOf("ladi-pav"), quantity: 2 }],
+            },
+          }),
+        );
+        placeOrderAction.mockResolvedValue(saved);
+        payWithRazorpay.mockResolvedValue(razorpayPaid);
+        confirmPaymentAction.mockImplementation(answer);
+        const result = setup();
+        const keyBefore = checkoutKey("kesari-oven");
 
-    await act(() => result.current.onSubmit(customer));
+        await act(() => result.current.onSubmit(customer));
 
-    // Razorpay took the money, so the cart is still emptied; the webhook
-    // has the final word on the order.
-    expect(result.current.paid?.confirmed).toBe(false);
-    expect(useCartStore.getState().carts["kesari-oven"]).toBeUndefined();
+        expect(result.current.paid?.status).toBe("pending");
+        expect(useCartStore.getState().carts["kesari-oven"]).toHaveLength(1);
+        expect(checkoutKey("kesari-oven")).toBe(keyBefore);
+        // Its status is watched until the capture or a failure.
+        expect(settle.token).toBe("t1");
+      },
+    );
+
+    it("empties the cart and says successful once the capture lands", async () => {
+      act(() =>
+        useCartStore.setState({
+          carts: {
+            "kesari-oven": [{ productId: idOf("ladi-pav"), quantity: 2 }],
+          },
+        }),
+      );
+      placeOrderAction.mockResolvedValue(saved);
+      payWithRazorpay.mockResolvedValue(razorpayPaid);
+      confirmPaymentAction.mockResolvedValue({
+        confirmed: false,
+        reason: "not_captured",
+      });
+      const result = setup();
+      const keyBefore = checkoutKey("kesari-oven");
+      await act(() => result.current.onSubmit(customer));
+
+      act(() => settle.onSettled("paid"));
+
+      expect(result.current.paid?.status).toBe("paid");
+      expect(useCartStore.getState().carts["kesari-oven"]).toBeUndefined();
+      expect(checkoutKey("kesari-oven")).not.toBe(keyBefore);
+      // Nothing left to watch.
+      expect(settle.token).toBeNull();
+    });
+
+    it("says it failed, keeps the cart, and goes back to the form on Try again", async () => {
+      act(() =>
+        useCartStore.setState({
+          carts: {
+            "kesari-oven": [{ productId: idOf("ladi-pav"), quantity: 2 }],
+          },
+        }),
+      );
+      placeOrderAction.mockResolvedValue(saved);
+      payWithRazorpay.mockResolvedValue(razorpayPaid);
+      confirmPaymentAction.mockResolvedValue({
+        confirmed: false,
+        reason: "not_captured",
+      });
+      const result = setup();
+      await act(() => result.current.onSubmit(customer));
+
+      act(() => settle.onSettled("failed"));
+      expect(result.current.paid?.status).toBe("failed");
+      expect(useCartStore.getState().carts["kesari-oven"]).toHaveLength(1);
+
+      act(() => result.current.retry());
+      expect(result.current.paid).toBeNull();
+    });
   });
 
   it.each([
@@ -427,7 +621,9 @@ describe("usePlaceOrder", () => {
   ])("keeps the cart and the key when %s", async (_, ending, message) => {
     act(() =>
       useCartStore.setState({
-        carts: { "kesari-oven": [{ slug: "ladi-pav", quantity: 2 }] },
+        carts: {
+          "kesari-oven": [{ productId: idOf("ladi-pav"), quantity: 2 }],
+        },
       }),
     );
     placeOrderAction.mockResolvedValue(saved);
@@ -441,6 +637,34 @@ describe("usePlaceOrder", () => {
     expect(result.current.paid).toBeNull();
     expect(useCartStore.getState().carts["kesari-oven"]).toHaveLength(1);
     expect(checkoutKey("kesari-oven")).toBe(keyBefore);
+    // No window is open any more: the server may replace the order at once
+    // (a changed cart) instead of waiting for the window's time to run out.
+    expect(releasePaymentWindowAction).toHaveBeenCalledWith(
+      saved.payment.windowId,
+    );
+  });
+
+  it("keeps going when telling the server the window closed fails", async () => {
+    placeOrderAction.mockResolvedValue(saved);
+    payWithRazorpay.mockResolvedValue({ kind: "dismissed" });
+    releasePaymentWindowAction.mockRejectedValueOnce(new Error("offline"));
+    const result = setup();
+
+    expect(await act(() => result.current.onSubmit(customer))).toEqual({
+      message:
+        "Payment not finished. Your order is saved: tap Pay to try again.",
+    });
+  });
+
+  it("doesn't release the window of a payment that went through", async () => {
+    placeOrderAction.mockResolvedValue(saved);
+    payWithRazorpay.mockResolvedValue(razorpayPaid);
+    confirmPaymentAction.mockResolvedValue({ confirmed: true });
+    const result = setup();
+
+    await act(() => result.current.onSubmit(customer));
+
+    expect(releasePaymentWindowAction).not.toHaveBeenCalled();
   });
 
   it("shows an order that's already paid without opening the window", async () => {
@@ -450,11 +674,11 @@ describe("usePlaceOrder", () => {
     await act(() => result.current.onSubmit(customer));
 
     expect(payWithRazorpay).not.toHaveBeenCalled();
-    // The database already says paid (the webhook): nothing to check.
+    // The database (or Razorpay's capture) already says paid: no check.
     expect(confirmPaymentAction).not.toHaveBeenCalled();
     expect(result.current.paid).toMatchObject({
       order: saved.order,
-      confirmed: true,
+      status: "paid",
     });
   });
 
@@ -519,7 +743,7 @@ describe("usePlaceOrder", () => {
     placeOrderAction.mockResolvedValue({
       ok: false,
       reason: "sold_out",
-      slugs: ["ladi-pav", "milk-bread"],
+      productIds: [idOf("ladi-pav"), idOf("milk-bread")],
     });
     const result = setup();
 
@@ -536,7 +760,7 @@ describe("usePlaceOrder", () => {
     placeOrderAction.mockResolvedValue({
       ok: false,
       reason: "unknown_product",
-      slugs: ["old-rusk"],
+      productIds: [idOf("old-rusk")],
     });
     const result = setup();
 

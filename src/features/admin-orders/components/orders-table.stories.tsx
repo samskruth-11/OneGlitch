@@ -4,6 +4,7 @@ import preview from "../../../../.storybook/preview";
 import messages from "@/features/i18n/messages/en.json";
 import {
   longAddressOrder,
+  longWordsOrder,
   manyItemsOrder,
   manyOrders,
   sampleOrder,
@@ -41,7 +42,7 @@ export const Laptop = meta.story({
   globals: { viewport: { value: "desktop" } },
   play: async ({ canvas, args }) => {
     const table = canvas.getByRole("table", {
-      name: "Paid orders, newest first",
+      name: "Paid orders, newest paid first",
     });
     await expect(table).toHaveAttribute("aria-rowcount", "10004");
     const rows = within(table).getAllByRole("row");
@@ -59,14 +60,32 @@ export const Laptop = meta.story({
   },
 });
 
+/**
+ * The call link is drawn small (a line of text) but takes a tap 44px high,
+ * like every target here: points 1px inside the 44px band above and
+ * below its centre land on the link (its invisible ring), not on the text
+ * around it.
+ */
+const callTarget = async ({ canvas }: { canvas: Canvas }) => {
+  const link = canvas.getAllByRole("link", { name: /^Call / })[0]!;
+  const box = link.getBoundingClientRect();
+  const middle = box.top + box.height / 2;
+  for (const y of [middle - 21, middle + 21]) {
+    const hit = document.elementFromPoint(box.left + box.width / 2, y);
+    await expect(hit?.closest("a")).toBe(link);
+  }
+};
+
 /** Tablet width: "Deliver to" folds under the customer. */
 export const Tablet = meta.story({
   globals: { viewport: { value: "tablet" } },
+  play: callTarget,
 });
 
 /** Phone width: the cells stack, like a card. */
 export const Phone = meta.story({
   globals: { viewport: { value: "mobile2" } },
+  play: callTarget,
 });
 
 /**
@@ -111,6 +130,38 @@ export const LongAddressPhone = meta.story({
   args: longAddressArgs,
   globals: { viewport: { value: "mobile2" } },
   play: wholeAddress,
+});
+
+/**
+ * A name and address typed as one long word each (valid, at the
+ * checkout's limits) wrap inside the row instead of running out of the
+ * table, which clips them. Checked at the narrowest layout and at laptop
+ * width: nothing inside the table is wider than the table.
+ */
+const longWordsInside = async ({ canvas }: { canvas: Canvas }) => {
+  const table = canvas.getByRole("table");
+  await expect(table.scrollWidth).toBeLessThanOrEqual(table.clientWidth);
+  const row = within(table).getAllByRole("row")[1]!;
+  for (const cell of within(row).getAllByRole("cell")) {
+    await expect(cell.scrollWidth).toBeLessThanOrEqual(cell.clientWidth + 1);
+  }
+};
+const longWordsArgs = {
+  orders: [longWordsOrder, ...manyOrders(2, 1)],
+  firstOnPage: 0,
+  total: 3,
+};
+
+export const LongWordsPhone = meta.story({
+  args: longWordsArgs,
+  globals: { viewport: { value: "mobile1" } },
+  play: longWordsInside,
+});
+
+export const LongWordsLaptop = meta.story({
+  args: longWordsArgs,
+  globals: { viewport: { value: "desktop" } },
+  play: longWordsInside,
 });
 
 /**
@@ -159,6 +210,59 @@ export const LoadingNext = meta.story({
     await userEvent.click(accept);
     await expect(args.onMove).not.toHaveBeenCalled();
   },
+});
+
+/**
+ * Refunded orders, next to an open one: a paid order the shop cancelled
+ * ("Cancelled", "Refunded"), and a checkout the shopper replaced with a
+ * newer one whose payment came in late ("Replaced", "By a newer checkout ·
+ * refunded"; never "Cancelled", the shop didn't cancel it). Neither has
+ * buttons.
+ */
+const refundedArgs = {
+  orders: [
+    sampleOrder,
+    {
+      ...manyOrders(1, 1)[0]!,
+      status: "cancelled" as const,
+      refund: "cancelled" as const,
+    },
+    {
+      ...manyOrders(1, 2)[0]!,
+      status: "cancelled" as const,
+      refund: "replaced" as const,
+    },
+  ],
+  firstOnPage: 0,
+  total: 3,
+};
+
+const refundedRows = async ({ canvas }: { canvas: Canvas }) => {
+  const [, open, cancelled, replaced] = canvas.getAllByRole("row");
+  await expect(
+    within(open!).getByRole("button", { name: "Accept order" }),
+  ).toBeVisible();
+  await expect(within(cancelled!).getByText("Cancelled")).toBeVisible();
+  await expect(within(cancelled!).getByText("Refunded")).toBeVisible();
+  await expect(within(cancelled!).queryByRole("button")).toBeNull();
+  await expect(within(replaced!).getByText("Replaced")).toBeVisible();
+  await expect(
+    within(replaced!).getByText("By a newer checkout · refunded"),
+  ).toBeVisible();
+  await expect(within(replaced!).queryByText("Cancelled")).toBeNull();
+  await expect(within(replaced!).queryByRole("button")).toBeNull();
+};
+
+export const RefundedLaptop = meta.story({
+  args: refundedArgs,
+  globals: { viewport: { value: "desktop" } },
+  play: refundedRows,
+});
+
+export const RefundedPhone = meta.story({
+  args: refundedArgs,
+  globals: { viewport: { value: "mobile2" } },
+  play: refundedRows,
 });
 
 /**

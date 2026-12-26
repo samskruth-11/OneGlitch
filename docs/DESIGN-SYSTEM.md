@@ -7,6 +7,7 @@ How Thela's UI is built. Grows with every design-system step (Steps 14–20). Vi
 - Components use **semantic tokens only**: `bg-background`, `text-muted-foreground`, `border-input`. Never a raw colour or hex value.
 - Tailwind's default palette is switched off (`--color-*: initial`), so classes like `bg-orange-500` don't exist. If a style needs a colour that has no token, add a token here first.
 - Raw palette colours (`--paper-100`, `--clay-600`...) are plain CSS variables with no Tailwind classes. Only `src/styles/tokens.css` uses them.
+- **Text a person typed wraps, however long its words.** A name or an address line can be one valid 100- or 150-letter word. Inside a box whose width is already fixed (a table cell with `min-w-0`), `break-words` (`overflow-wrap: break-word`) is enough. Where the boxes around the text size themselves to their content (a flex or grid item, a centred card), use `wrap-anywhere` (`overflow-wrap: anywhere`): it also lets that size shrink below the longest word, which `break-words` doesn't. Each screen showing typed text has a story with such words at its narrowest width that checks nothing is wider than its frame.
 
 ## Tokens
 
@@ -181,6 +182,21 @@ Radii, shadows and type sizes go in their own `@theme` blocks (`--radius-*`, `--
 ## Components
 
 Primitives (Button, Badge...) live in `src/components/ui/`; product components (ProductCard, Price...) in `src/features/*/components/`, built from the primitives. Primitives follow shadcn/ui's structure (`cva` variants, a `data-slot` attribute, `asChild` through Radix `Slot`) but are written by hand with our tokens. The shadcn CLI only previews its current source, `npx shadcn@latest add button --dry-run --view`, because its own files assume classes our theme doesn't have (DECISIONS, 2026-12-06).
+
+Some components draw nothing of their own: they connect a documented one to the router, the database or the browser. They have no story, because their props-only half has it:
+
+| Component | Connects | To |
+|---|---|---|
+| `Checkout` | CheckoutView | the cart, the order's server action and Razorpay |
+| `LiveOrderStatus` | OrderStatusView | the order's live updates |
+| `UrlOrdersBoard` | OrdersBoard | the page named in the URL |
+| `ProductEditor` | ProductForm | the save actions and the photo upload |
+| `SignInPanel` | SignInForm | the sign-in action |
+| `ShopSearchSection`, `ShopCategoryNav` | ShopSearch, CategoryNav | the shop's products and categories, on the server |
+| `ShopsSection`, `ShopShowcase` | SectionHeading, ShopRows | the cached list of shops |
+| `LiveCatalogue`, `ServiceWorkerRegistration`, `ThemeProvider` | nothing on screen | catalogue changes, the service worker, the saved theme |
+
+The orders board's smaller parts (`BoardStatus`, `PageLink`, `SignedOut` in `board-parts.tsx`) are seen in the OrdersBoard stories: Live, Offline, Pages, SessionEndedWhileOpen.
 
 ### Combining classes: `cn()`
 
@@ -395,6 +411,23 @@ Dialogs, sheets and menus are tested with `play` functions in their stories, not
 
 Checking an overlay by eye in a browser tab: when the tab is in the background it draws no frames, so enter animations stay on their first frame (a sheet off-screen, a dialog invisible). Run `document.getAnimations().forEach(a => a.finish())` in the page before measuring or taking a screenshot.
 
+### Breadcrumb
+
+`src/components/ui/breadcrumb.tsx`. Story: "UI/Breadcrumb" (default, top level, long on a phone, loading).
+
+```tsx
+<Breadcrumb label="Breadcrumb"
+  crumbs={[{ label: "All shops", href: "/#shops" }, { label: "Kesari Oven", href: "/store/kesari-oven" }]}
+  current="Breads" />
+```
+
+- Where a page sits: links back up, then the page itself as plain text. A `<nav>` landmark with its own name, an `<ol>` inside, `aria-current="page"` on the last item; the "/" dividers are hidden from screen readers.
+- One line, never two: on a narrow phone the names shorten with "…" (the first link keeps its width). The page's own name is the heading right below, so nothing is lost. Seen at 320px on a product page: one 44px row, no sideways scroll.
+- Small text (`text-sm`, `muted-foreground`; the current page in `foreground`), but each link is 44px tall.
+- schema.org `BreadcrumbList` attributes on the same HTML (`itemScope`, `itemProp`, a `<meta>` for each position), so a search engine can show the trail under the page's title; no script.
+- **BreadcrumbSkeleton:** one grey line in the same 44px row, for Suspense fallbacks and `loading.tsx` files.
+- In a shop, pages use **ShopBreadcrumb** (`src/features/catalog/components/shop-breadcrumb.tsx`), which builds "All shops / the shop / …" with `shopTrail` (`src/features/catalog/shop-trail.ts`, a pure function): `<ShopBreadcrumb shop={shop} page="Checkout" />`; without `page` the trail ends at the shop.
+
 ## Product components
 
 Built from the primitives, in `src/features/*/components/`, with stories under "Catalog/" and "Cart/".
@@ -452,12 +485,12 @@ Built from the primitives, in `src/features/*/components/`, with stories under "
 ```tsx
 <ProductDetail name="Black forest cake, 500 g" categoryName="Cakes" pricePaise={45000}
   description="Chocolate sponge…" imageSrc={photoUrl} inStock
-  crumbs={[{ label: "Kesari Oven", href: "/store/kesari-oven" }, …]}
+  breadcrumb={<ShopBreadcrumb shop={shop} between={[category]} page="Black forest cake, 500 g" />}
   facts={[["Delivery", "Across Hubballi"], ["Payment", "UPI or card"]]}
-  labels={{ breadcrumb: "Breadcrumb", soldOut: "Sold out today" }} action={<AddToCart … />} />
+  labels={{ soldOut: "Sold out today" }} action={<AddToCart … />} />
 ```
 
-- The top of the product page, from Step 13's design: a breadcrumb (`<nav>` with an `<ol>`, the product as `aria-current="page"`), then the square photo (28px corners) beside the text from 1024px, above it on phones.
+- The top of the product page, from Step 13's design: the breadcrumb (a slot, filled with a Breadcrumb ending in the product), then the square photo (28px corners) beside the text from 1024px, above it on phones.
 - Text: category in `muted-foreground`, the name as the page's `h1` in the serif (30px, 48px from 1024px), Price at `md` (26px, 44px from 1024px), the description in `body` colour at a readable measure (`max-w-prose`), then a `<dl>` of facts between hairlines.
 - Props only, all text passed in (translated by the page), so it has no English built in. The add-to-cart controls come in through `action` (Step 25).
 - The photo is decorative (`alt=""`, like the card: the `h1` beside it names the product) and loads first (`priority`): on a phone it's the largest thing on screen. Sold out: a badge by the price, the photo faded, no action.
@@ -554,8 +587,7 @@ Built from the primitives, in `src/features/*/components/`, with stories under "
 
 `src/features/catalog/components/product-detail-skeleton.tsx`. Story: "Catalog/ProductDetailSkeleton".
 
-- ProductDetail's shape in grey: a breadcrumb line, the square photo, category, name, price and three lines of description. The grid and photo classes come from ProductDetail (`productDetailClasses`), so the photo box sits at exactly the same place: measured in Storybook at 375px (16, 54.9, 343 × 343) and 1280px (16, 62.9, 592 × 592) for both.
-- The breadcrumb line is `h-lh text-sm`: one line height of the real breadcrumb's text (18.85px), not a guessed 18px (which moved everything 1px).
+- ProductDetail's shape in grey: a breadcrumb line, the square photo, category, name, price and three lines of description. The grid and photo classes come from ProductDetail (`productDetailClasses`), and the breadcrumb line is BreadcrumbSkeleton (the same 44px row), so the photo box sits at the same place in both.
 - Announced once with the label it's given ("Loading product", translated by the page).
 
 ### CartButton and CartSheet
@@ -624,7 +656,7 @@ Built from the primitives, in `src/features/*/components/`, with stories under "
 
 ### PaymentSuccess
 
-`src/features/checkout/components/payment-success.tsx`. Story: "Checkout/PaymentSuccess" (Confirmed, NotYetConfirmed, LongOrder). Redesigned on 11 Dec 2026: the old card said "We're confirming the payment" after a payment that had gone through, and ended in a dead end.
+`src/features/checkout/components/payment-success.tsx`. Story: "Checkout/PaymentSuccess" (Confirmed, OnItsWay, Failed, LongOrder, LongWords; OnItsWay and Failed replaced NotYetConfirmed on 24 Dec 2026). Redesigned on 11 Dec 2026: the old card said "We're confirming the payment" after a payment that had gone through, and ended in a dead end.
 
 - One centred Card (`max-w-md`, 24px padding, 24px between parts), from top to bottom:
   - a 56px round tile with a tick in `brand-soft` (the accent marks state, as with the cart badge; no new "success" colour), or a clock in `muted` while not confirmed;
@@ -634,6 +666,8 @@ Built from the primitives, in `src/features/*/components/`, with stories under "
   - a `<dl>`: "Delivering to" (name, then the address with its line breaks kept) and "What happens next" ("Kesari Oven packs your order and brings it to you. If they have a question, they'll call you on 98765 43210.", `formatMobile`);
   - "Track your order" (12 Dec 2026): a full-width `lg` primary link to the live order page (`<shop link>/order/<view token>`), then "Continue shopping" as a full-width `lg` outline link back to the shop, 12px apart.
 - Checked in Storybook at 375px in both themes (11 Dec 2026); the story tests' axe check passes.
+- The thanks line, the name, the address and each item name use `wrap-anywhere` (23 Dec 2026). Story "LongWords" puts 100- and 150-letter words in a 320px frame and checks the frame isn't scrolled wider; it measured 1,066px of content before, 318px after.
+- **Three looks by `status`** (24 Dec 2026; authorised is not paid): **paid** (tick in `brand-soft`, "Payment successful", the total labelled "Paid"); **pending** (clock in `muted`, "Payment on its way", the thanks text ending "your cart stays here until it's done", the total labelled "Total", "Track your order" as before); **failed** (cross in `muted`, "Your payment didn't go through", the refund sentence, "Try again" as the primary button in place of "Track your order", "Continue shopping" outlined, no "What happens next"). The heading area is a polite live region, so the change from pending to paid or failed is announced. New prop `onRetry` (back to the form, cart intact). Stories: `Confirmed`, `OnItsWay`, `Failed` (PaymentSuccess); `Paid`, `PaymentOnItsWay`, `PaymentFailed` (CheckoutView). Seen in Storybook at 375px in both themes (24 Dec 2026): OnItsWay and Failed readable on the cream and the dark card, nothing wider than the frame.
 
 ### OrderProgress
 
@@ -696,29 +730,31 @@ The owner's screens (Steps 31–32), laptop and tablet first, still usable on a 
 
 ### OrdersTable, OrderRowCells, OrderActions, StatusBadge
 
-`src/features/admin-orders/components/orders-table.tsx`, `order-row.tsx` (`OrderRowCells`), `order-actions.tsx`, `status-badge.tsx`. Story: "Admin/OrdersTable" (Laptop, Tablet, Phone, LoadingNext, Saving); sample data in `order-fixtures.ts`. They replaced Step 32's OrderCard (removed in Step 39e) and Step 39's virtualised table (pages of 10 since 14 Dec 2026, so no virtualiser).
+`src/features/admin-orders/components/orders-table.tsx`, `order-row.tsx` (`OrderRowCells`), `order-actions.tsx`, `status-badge.tsx`. Story: "Admin/OrdersTable" (Laptop, Tablet, Phone, LongAddress…, LongWordsPhone, LongWordsLaptop, ManyItems…, LoadingNext, Saving, RefundedLaptop, RefundedPhone); sample data in `order-fixtures.ts`. They replaced Step 32's OrderCard (removed in Step 39e) and Step 39's virtualised table (pages of 10 since 14 Dec 2026, so no virtualiser).
 
-- **The table:** one page of up to 10 orders as a `role="table"` built from divs (pattern below), header and rows on one CSS grid per breakpoint: laptop 6 columns; tablet 5 with the address under the customer; phone rows stacked like cards. `aria-rowcount` is the whole list + 1 (the header) and each row's `aria-rowindex` counts over the whole list (page 3 starts at row 22). While the next page loads, the old rows stay at full contrast with `aria-busy` and a thin `bg-brand` bar along the top (pattern "Replacing content in place"). Empty: EmptyState "No paid orders yet". `TableSkeleton` (five row outlines) is shared by the route's fallback and the board.
-- **A row:** the customer's name with the status badge, "0B7C2F4E · Placed 12 Dec, 11:00 am" (`text-sm`, `muted-foreground`, IST; `placedTime` in `orders-table.ts` adds the year only for past years: "31 Dec 2025, 3:00 pm"); the first lines ("2 × Milk bread") and the total as a Price; "Deliver to" with the address (line breaks kept) and the phone as a tap-to-call link; the actions.
+- **The table:** one page of up to 10 orders, newest paid first (its name: "Paid orders, newest paid first"), as a `role="table"` built from divs (pattern below), header and rows on one CSS grid per breakpoint: laptop 6 columns; tablet 5 with the address under the customer; phone rows stacked like cards. `aria-rowcount` is the whole list + 1 (the header) and each row's `aria-rowindex` counts over the whole list (page 3 starts at row 22). While the next page loads, the old rows stay at full contrast with `aria-busy` and a thin `bg-brand` bar along the top (pattern "Replacing content in place"). Empty: EmptyState "No paid orders yet". `TableSkeleton` (five row outlines) is shared by the route's fallback and the board.
+- **A row:** the customer's name with the status badge, "0B7C2F4E · 12 Dec, 11:00 am", the time it was paid (the list's order; since 24 Dec 2026) (`text-sm`, `muted-foreground`, IST; `placedTime` in `orders-table.ts` adds the year only for past years: "31 Dec 2025, 3:00 pm"); the first lines ("2 × Milk bread") and the total as a Price; "Deliver to" with the address (line breaks kept) and the phone as a tap-to-call link; the actions. The name, the address and the item lines use `break-words` inside their `min-w-0` cells, so one long typed word wraps in its column instead of being cut off by the table (the name's since 23 Dec 2026; stories LongWordsPhone and LongWordsLaptop check that no cell is wider than its box).
 - **StatusBadge:** placed → `brand` "New" (needs attention); confirmed, packed, out_for_delivery → `brand-soft` "Accepted", "Packed", "Out for delivery"; delivered → `neutral` "Delivered"; cancelled → `outline` "Cancelled". The clay accent marks what's still to do (DECISIONS 2026-12-05, Badge).
-- **OrderActions:** the one next step as the main button ("Accept order", "Mark as packed", "Send out for delivery", "Mark as delivered") and a ghost "Cancel order", stacked in the table from `md`. Cancelling asks first in a Dialog ("Cancel this order?", with the customer's name and total, that it can't be undone, and that refunds are made in Razorpay's dashboard): "Keep order" (outline) or "Yes, cancel order" (destructive). Delivered and cancelled orders have no buttons.
+- **OrderActions:** the one next step as the main button ("Accept order", "Mark as packed", "Send out for delivery", "Mark as delivered") and a ghost "Cancel order", stacked in the table from `md`. Cancelling asks first in a Dialog ("Cancel this order?", with the customer's name and total, that it can't be undone, and that refunds are made in Razorpay's dashboard): "Keep order" (outline) or "Yes, cancel order" (destructive). Delivered, cancelled and refunded orders have no buttons (a refunded order's delivery may still look open).
+- **A refunded row** (24 Dec 2026): under the status badge, a muted note says why the money went back: "Refunded" (the shop cancelled a paid order), or, with a "Replaced" `outline` badge instead of "Cancelled", "By a newer checkout · refunded" (a checkout the shopper replaced, paid late, refunded at once). Stories RefundedLaptop and RefundedPhone (checked at 375 px in both themes); the board's RefundedOrders story shows both through the whole board.
 - **While a move saves** (pattern "Pending state of an optimistic change"): the badge already shows the new status, with a quiet "Saving…" (muted text) beside it, and the row's buttons (the next step's) are disabled; no button is relabelled "Saving…".
-- **Tap-to-call and its accessible name:** the link shows "98765 43210"; its name is "Call Asha Rao, 98765 43210", with "Call Asha Rao," as `sr-only` text before the number. An `aria-label` of "Call Asha Rao" alone failed axe's label-content-name-mismatch rule: a voice-control user says what they see ("click 98765"), so the visible text must be part of the name. Keep the space outside the hidden span, or the name runs together ("Rao,98765").
+- **Tap-to-call and its accessible name:** the link shows "98765 43210"; its name is "Call Asha Rao, 98765 43210", with "Call Asha Rao," as `sr-only` text before the number. An `aria-label` of "Call Asha Rao" alone failed axe's label-content-name-mismatch rule: a voice-control user says what they see ("click 98765"), so the visible text must be part of the name. Keep the space outside the hidden span, or the name runs together ("Rao,98765"). **Its target is 44px high** (23 Dec 2026): drawn as a line of text (about 27px, measured), with an invisible `::after` ring 10px above and below, the Button sizes' pattern, so the row doesn't grow. Only plain text lies under the ring. The Tablet and Phone stories check it with `elementFromPoint` 21px above and below the link's centre.
 
 ### OrdersPagination
 
-`src/features/admin-orders/components/orders-pagination.tsx`. Story: "Admin/OrdersPagination" (MiddlePage, FirstPage, LastPage, FewPages, ModifiedClick, Keyboard, KeyboardAtTheEnd, Phone).
+`src/features/admin-orders/components/orders-pagination.tsx`. Story: "Admin/OrdersPagination" (MiddlePage, FirstPage, SecondPage, LastPage, ModifiedClick, Keyboard, KeyboardAtTheEnd, Phone).
 
-- "Showing 21–30 of 10,003" in muted text, a polite `role="status"`, so a page change is announced (not on first load); Previous and Next as outline buttons with chevrons; page numbers as icon-size buttons, the current one `primary` with `aria-current="page"`, the others `ghost`, named "Page 4"; gaps as "…" hidden from screen readers (1 … 5 [6] 7 … 1,001; a gap never hides a single page). In a `<nav>` named "Pagination". On a phone the numbers become "Page 3 of 1,001".
+- Since 24 Dec 2026 (keyset pages): "Showing 21–30 of 10,003" in muted text, a polite `role="status"`, so a page change is announced (not on first load); then Newest (`ghost`, `ChevronsLeft`; only when Previous isn't page 1 already), Previous and Next (outline buttons with chevrons; at either end the same focusable `<a>` marked `aria-disabled`, no `href`). No page numbers: keyset pages can't jump. In a `<nav>` named "Pagination". Wraps on a phone; checked at 375 px in both themes.
+- Before 24 Dec 2026 it showed page numbers (1 … 5 [6] 7 … 1,001, the current one `primary` with `aria-current="page"`; "Page 3 of 1,001" on a phone).
 - Pattern "Pagination" below. Words in `AdminOrders.pagination`.
 
 ### OrdersBoard
 
-`src/features/admin-orders/components/orders-board.tsx` (connected through `useShopOrders`; fakes passed as `deps` in stories), its parts in `board-parts.tsx`, and `UrlOrdersBoard` (`url-orders-board.tsx`: the page in the URL). Story: "Admin/OrdersBoard" (Live, Offline, MoveShowsAtOnce, MoveRefused, MoveFailed, Pages, NewOrdersWhileOnPage2, PastTheEnd, PageFailed, Loading, Empty).
+`src/features/admin-orders/components/orders-board.tsx` (connected through `useShopOrders`; fakes passed as `deps` in stories), its parts in `board-parts.tsx`, and `UrlOrdersBoard` (`url-orders-board.tsx`: the page's cursor in the URL). Story: "Admin/OrdersBoard" (Live, Offline, MoveShowsAtOnce, MoveRefused, MoveFailed, Pages, PreviousAtTheNewest, NewOrdersWhileOnPage2, RefundedOrders, PastTheEnd, PageFailed, Loading, Empty).
 
 - Under the page's "Orders" heading and the shop's name: the freshness line (`role="status"`, so new orders don't interrupt a screen reader): a clay dot and "Live: new orders and changes show up by themselves"; a hollow dot and "Connecting…" or "Not connected. Checking every 30 seconds." with an outline "Check now"; a `destructive` line with an alert icon when a refetch failed (the orders stay).
-- On pages 2 onwards, when orders have come in since: "N new orders have come in since you opened this page. Show newest" (a real link; the rows under the owner don't move).
-- Then OrdersTable and OrdersPagination. States: a page that failed to load, with "Try again"; "No orders on this page" with "Go to page N" past the end; EmptyState "No paid orders yet".
+- On a later page, when paid orders have come in since: "2 new paid orders have come in." ("1 new paid order has come in.") with "Show newest" beside it (a real link; the rows under the owner don't move, the range does). The words fit both a page reached from page 1 and one opened directly from a link.
+- Then OrdersTable and OrdersPagination. States: a page that failed to load, with "Try again"; past the oldest order, "No older orders" / "This link goes past your oldest paid order." with "Back to newest orders" (before 24 Dec 2026: "No orders on this page" with "Go to page N"); EmptyState "No paid orders yet". A Previous page that reaches the top becomes page 1, replacing the history entry (story PreviousAtTheNewest).
 - Toasts (the admin layout's `<Toaster>`): "Asha Rao's order: Packed" after a saved move; a refusal says why and that the change was undone ("That order has already moved on. The list is up to date now.", "isn't paid yet", "isn't on this shop's list any more", or check your connection).
 - Loading (the page's Suspense fallback): `TableSkeleton`, announced once ("Loading orders").
 - Stories dismiss every toast before they start: a global store (toasts) carries over between stories, and one story's toast had satisfied the next story's check.
@@ -781,14 +817,16 @@ The frame around every page, in `src/features/shell/components/` and the route f
 <StorefrontHeader
   shopName="Kesari Oven"
   shopSlug="kesari-oven"
-  shopHref="/store/kesari-oven"
+  cartProducts={products}
+  checkoutHref="/store/kesari-oven/checkout"
 />
 <StorefrontFooter shopName="Kesari Oven" city="Hubballi" />
 ```
 
-- **Header** (Server Component): 64px, sticky, solid `background` with a hairline at the bottom. Not translucent with a blur: that's one of the template tells, and a blur repaints on every scroll frame on cheap phones. Left: the shop's name in the display serif, a link to its first page, cut with "…" when long (a story checks the cart stays on screen at 360px). Right: ThemeMenu and CartSheet, their 44px targets reaching into the margin so the icons line up with the content edge.
+- **Header** (Server Component): 64px, sticky, solid `background` with a hairline at the bottom. Not translucent with a blur: that's one of the template tells, and a blur repaints on every scroll frame on cheap phones. Left: the app's name in the display serif, a link to the home page, so the way home is on screen on every shop page (a story checks the cart stays on screen at 360px). The shop's name is the `h1` of its first page (ShopIntro), and each page's breadcrumb links back to the shop. Right: ThemeMenu and CartSheet, their 44px targets reaching into the margin so the icons line up with the content edge.
 - **Skip link:** the header's first element is `SkipLink` ("Skip to content", to `#main`, `skip-link.tsx`), hidden until focused; while focused it covers the whole bar. Every page's `<main>` has `id="main"` (`MAIN_ID`). The site header uses the same one.
-- **StorefrontHeaderSkeleton:** the same bar with a grey name, for a shop whose name is still loading.
+- **StorefrontHeaderSkeleton:** the same bar with the app's name and no cart (the cart needs the shop), for a shop that is still loading.
+- **ShopIntro** (`src/features/catalog/components/shop-intro.tsx`; story "Catalog/ShopIntro"): the top of a shop's first page, ShopBreadcrumb ("All shops / Kesari Oven") and the shop's name as the `h1`. **ShopIntroSkeleton** has the same two rows.
 - **Footer** (Server Component): shop name · city and "Made with OneGlitch" (the app's name from `site`). Stacked on phones, two columns from 640px. No demo notice: nothing a shopper sees calls the app, a shop or its data a demo, made up or test mode (11 Dec 2026; DECISIONS).
 
 ### SiteHeader
@@ -806,9 +844,9 @@ The landing and legal pages' footer (`site-footer.tsx`, Server Component, `width
 | Not found | `src/app/[locale]/not-found.tsx` (notFound() in the app), `src/app/global-not-found.tsx` (URLs no route matches), both through `NotFoundView` | EmptyState with an `h1` ("We couldn’t find that page") and a way home; no shop header (the shop may be what's missing) |
 | Error in a page | `src/app/[locale]/error.tsx`, `src/app/[locale]/(storefront)/store/[shop]/error.tsx` | `ErrorView`: what went wrong, "Try again" (Next.js `retry()`), a way home. The shop's version sits inside the shop frame, so the header and cart stay |
 | Error in the root layout | `src/app/global-error.tsx` | The same view in its own `<html>` with the CSS, fonts and theme |
-| Loading | `src/app/[locale]/(storefront)/store/[shop]/loading.tsx` | The "Products" heading and ProductGridSkeleton, inside the shop frame |
+| Loading | `src/app/[locale]/(storefront)/store/[shop]/loading.tsx` | ShopIntroSkeleton (the breadcrumb row and the heading, in grey) and ProductGridSkeleton, inside the shop frame |
 | Loading a product | `src/app/[locale]/(storefront)/store/[shop]/p/[product]/loading.tsx` | ProductDetailSkeleton, inside the shop frame. Without its own file the shop's grid skeleton would show, the wrong shape |
-| Loading the checkout | `src/app/[locale]/(storefront)/store/[shop]/checkout/loading.tsx` | The "Checkout" heading and CheckoutSkeleton, the same as the page's own Suspense fallback and what Checkout shows before the saved cart is read |
+| Loading the checkout | `src/app/[locale]/(storefront)/store/[shop]/checkout/loading.tsx` | BreadcrumbSkeleton, the "Checkout" heading and CheckoutSkeleton, the same as the page's own Suspense fallback and what Checkout shows before the saved cart is read |
 
 - Words: say what happened in plain English, then the one thing to do. "This shop didn’t load. Your cart is safe." Never the technical message: in production Next.js hides server errors' messages anyway, and `useLogError` logs only the error's `digest` (an id that matches the server log), never its text.
 - Typographic apostrophes (’) in headings and buttons, so the not-found and error pages match.
@@ -862,13 +900,22 @@ The last word for shop owners: "Let your regulars order from home." in `text-dis
 
 Emails can't use the app's CSS: email apps strip `<style>` blocks and ignore CSS variables, and Gmail ignores web fonts. So emails are hand-written HTML (DECISIONS 2026-12-11) built from the same tokens, resolved to hex.
 
+**Shared parts** (since 24 Dec 2026): `supabase/functions/_shared/email/email-parts.ts` holds the pieces both emails use: `EMAIL_COLOURS` (the light theme's tokens as hex, kept equal by a test), the document shell, the serif heading, the `brand-soft` amount box, the lines table, the ink button, the footer, `esc` (escaping) and `istDateTime`. Both emails have the same order of blocks: shop and city, heading, intro, amount box (Paid / Refunded), reference and payment id, "Your order" lines with the total, what happens next, button, "Sent by …". Light only (`color-scheme: light`), like every email. When the receipt moved onto these parts its HTML and text were compared byte for byte before and after.
+
 ### Receipt
 
-`supabase/functions/razorpay-webhook/receipt-email.ts` (`receiptEmail`: subject, HTML, text), sent by the webhook. Story: "Emails/Receipt" (Default, LongOrder), the HTML in a frame. Seen at phone width (11 Dec 2026).
+`supabase/functions/_shared/email/receipt-email.ts` (`receiptEmail`: subject, HTML, text; until 24 Dec 2026 in `supabase/functions/razorpay-webhook/`), sent through the email outbox. Story: "Emails/Receipt" (Default, LongOrder), the HTML in a frame. Seen at phone width (11 Dec 2026).
 
 - One centred card (up to 560px, 18px corners, `card` on `background`, a `border` hairline), as the payment-done screen.
 - From the top: "Kesari Oven · Hubballi" (`muted-foreground`, 13px); "Payment received" in the serif (34px); thanks by name (`body`, 16px); a `brand-soft` panel with "Paid", the amount (serif, 32px) and the time in IST, in `brand-soft-foreground`; the order reference and the payment id; "Your order": each line with "2 × ₹40" under its name and the line total on the right, then "Total paid" over a `foreground` rule; "Delivering to" (address line breaks kept) and "What happens next"; a "Track your order" button (12 Dec 2026: ink fill, paper text, fully rounded, like the app's primary button; a link to `site.url` + the receipt's `orderPath`; also a line in the text version; left out when the receipt has no path); "Sent by OneGlitch for Kesari Oven, Hubballi" in the footer (no demo note: a test checks the email never says demo, made up or test mode).
 - Rules: tables for layout (`role="presentation"`), inline styles only, hex colours from `EMAIL_COLOURS` (a test keeps them equal to the light tokens), `Instrument Serif` / `Geist` with Georgia and system fallbacks, `color-scheme: light`, a hidden preheader ("₹125.50 paid to Kesari Oven. Order 0B7C2F4E."), every typed value escaped, a plain-text version with the same facts.
+
+### Refund
+
+`supabase/functions/_shared/email/refund-email.ts` (`refundEmail`), sent through the email outbox when a shop cancels a paid order, or when a payment lands on a checkout that was already replaced. Story: "Emails/Refund" (Default, LongOrder, ReplacedCheckout). Seen at 375px (24 Dec 2026), light only like the receipt.
+
+- Subject "Refund from <shop>: <amount> refunded"; heading "Refund issued"; the intro by `reason`: a cancel ("<name>, <shop> cancelled your order and refunded <amount> to the account or card you paid with.") or a replaced checkout ("a payment of <amount> reached <shop> for an earlier checkout that had already been replaced by a newer one. It wasn't needed, so it has been refunded…"; no reason reads as a cancel).
+- The amount box labelled "Refunded" with the time in IST; the order reference and payment id; the lines and "Total refunded"; "When you'll see it: Refunds usually reach your account within 5–7 working days. It can take longer, depending on your bank and how you paid." (no promised day); a line to write to the support address with the order reference; a "See your order" button; "Sent by OneGlitch for <shop>, <city>."; a plain-text version; every typed value escaped.
 
 ## Brand
 
@@ -878,7 +925,7 @@ The PWA's icons (Step 38): the `--brand` background with a `--brand-foreground` 
 
 ## Storybook
 
-Every component gets a story: its documentation page, its accessibility check and (from the next batch) its test.
+Every component that draws something gets a story, or is shown in the story of the one it belongs to: its documentation page, its accessibility check and its test. The published copy: https://thela-storybook.vercel.app/.
 
 ```
 npm run storybook          # http://localhost:6006

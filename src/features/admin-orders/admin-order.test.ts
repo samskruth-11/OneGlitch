@@ -15,7 +15,9 @@ const row = {
     address: "12, 2nd Cross, Vidyanagar, Hubballi",
     updated_at: "2026-12-12T06:00:00+00:00",
   },
-  payments: [{ paid_at: "2026-12-12T05:31:00+00:00" }],
+  paid_at: "2026-12-12T05:31:00+00:00",
+  // One payment per order: PostgREST embeds it as an object (seen live).
+  payments: { refund_reason: null },
   order_items: [
     { product_name: { en: "Toor dal" }, qty: 1, unit_price_paise: 5000 },
     {
@@ -36,6 +38,7 @@ describe("toAdminOrder", () => {
       address: "12, 2nd Cross, Vidyanagar, Hubballi",
       status: "packed",
       statusChangedAt: "2026-12-12T06:00:00+00:00",
+      refund: null,
       totalPaise: 13000,
       lines: [
         { name: { en: "Milk bread", kn: "ಹಾಲು ಬ್ರೆಡ್" }, quantity: 2 },
@@ -44,25 +47,35 @@ describe("toAdminOrder", () => {
     });
   });
 
+  it("says why a payment was refunded, however the payment is embedded", () => {
+    for (const payments of [
+      { refund_reason: "replaced" },
+      [{ refund_reason: "replaced" }],
+    ]) {
+      expect(toAdminOrder({ ...row, payments }).refund).toBe("replaced");
+    }
+    expect(
+      toAdminOrder({ ...row, payments: { refund_reason: "cancelled" } }).refund,
+    ).toBe("cancelled");
+    // No payment visible (or none at all): nothing refunded to say.
+    expect(toAdminOrder({ ...row, payments: null }).refund).toBeNull();
+    expect(toAdminOrder({ ...row, payments: [] }).refund).toBeNull();
+    // A reason the board doesn't know fails loudly, not as a blank.
+    expect(() =>
+      toAdminOrder({ ...row, payments: { refund_reason: "lost" } }),
+    ).toThrow();
+  });
+
   it("accepts the delivery as a one-row list too", () => {
     expect(toAdminOrder({ ...row, deliveries: [row.deliveries] }).status).toBe(
       "packed",
     );
   });
 
-  it("accepts the payment as one object (how the live API sends it)", () => {
-    // payments.order_id is unique (one_payment_per_order), so PostgREST
-    // embeds the payment as an object. Seen live on 12 Dec 2026.
-    expect(
-      toAdminOrder({
-        ...row,
-        payments: { paid_at: "2026-12-12T05:31:00+00:00" },
-      }).paidAt,
-    ).toBe("2026-12-12T05:31:00+00:00");
-  });
-
   it("fails loudly on a row of the wrong shape", () => {
     expect(() => toAdminOrder({ ...row, deliveries: [] })).toThrow();
+    // The paid time is part of every row the board reads.
+    expect(() => toAdminOrder({ ...row, paid_at: undefined })).toThrow();
     expect(() =>
       toAdminOrder({
         ...row,

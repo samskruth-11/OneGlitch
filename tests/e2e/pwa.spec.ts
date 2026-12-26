@@ -100,15 +100,15 @@ test("offline, a shop page opened before opens from the saved copy", async ({
 }) => {
   await openWithWorker(page);
   await page.goto(SHOP.path); // through the worker now, so it's saved
-  const shopName = page.getByRole("banner").getByRole("link", {
-    name: SHOP.name,
-  });
+  const shopName = page.getByRole("heading", { level: 1, name: SHOP.name });
   await expect(shopName).toBeVisible();
 
   await context.setOffline(true);
   await page.reload();
   await expect(shopName).toBeVisible();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Products");
+  await expect(
+    page.getByRole("navigation", { name: "Breadcrumb" }),
+  ).toContainText("All shops");
 });
 
 /**

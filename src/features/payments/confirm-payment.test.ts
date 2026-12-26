@@ -13,12 +13,17 @@ function deps(overrides: Partial<ConfirmPaymentDeps> = {}): ConfirmPaymentDeps {
   return {
     signatureMatches: vi.fn(() => true),
     findPayment: vi.fn(async () => ({ razorpayOrderId: "order_Fake1" })),
+    paymentStatus: vi.fn(async () => ({
+      ok: true as const,
+      status: "captured",
+      razorpayOrderId: "order_Fake1",
+    })),
     ...overrides,
   };
 }
 
 describe("confirmPayment", () => {
-  it("confirms a signed payment for this order's Razorpay order", async () => {
+  it("confirms a signed, captured payment for this order's Razorpay order", async () => {
     const d = deps();
     await expect(confirmPayment(proof, d)).resolves.toEqual({
       confirmed: true,
@@ -29,6 +34,58 @@ describe("confirmPayment", () => {
       signature: proof.signature,
     });
     expect(d.findPayment).toHaveBeenCalledWith(proof.orderId);
+    expect(d.paymentStatus).toHaveBeenCalledWith("pay_Fake1");
+  });
+
+  // Authorised is not paid: Razorpay may still refund it instead.
+  it.each(["authorized", "created", "failed", "refunded"])(
+    "doesn't confirm a %s payment: it's on its way, not received",
+    async (status) => {
+      const d = deps({
+        paymentStatus: vi.fn(async () => ({
+          ok: true as const,
+          status,
+          razorpayOrderId: "order_Fake1",
+        })),
+      });
+      await expect(confirmPayment(proof, d)).resolves.toEqual({
+        confirmed: false,
+        reason: "not_captured",
+      });
+    },
+  );
+
+  it("doesn't confirm when Razorpay can't be asked", async () => {
+    const d = deps({
+      paymentStatus: vi.fn(async () => ({ ok: false as const })),
+    });
+    await expect(confirmPayment(proof, d)).resolves.toEqual({
+      confirmed: false,
+      reason: "unavailable",
+    });
+    const throwing = deps({
+      paymentStatus: vi.fn(async () => {
+        throw new Error("down");
+      }),
+    });
+    await expect(confirmPayment(proof, throwing)).resolves.toEqual({
+      confirmed: false,
+      reason: "unavailable",
+    });
+  });
+
+  it("refuses a captured payment that belongs to another Razorpay order", async () => {
+    const d = deps({
+      paymentStatus: vi.fn(async () => ({
+        ok: true as const,
+        status: "captured",
+        razorpayOrderId: "order_Other",
+      })),
+    });
+    await expect(confirmPayment(proof, d)).resolves.toEqual({
+      confirmed: false,
+      reason: "mismatch",
+    });
   });
 
   it.each([

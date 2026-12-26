@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // A fake Supabase browser client: records what the channel code asks of it.
 type Status = "SUBSCRIBED" | "CHANNEL_ERROR" | "TIMED_OUT" | "CLOSED";
@@ -47,9 +47,23 @@ vi.mock("@/lib/supabase/browser", () => ({
 const { subscribeToCatalogue } = await import("./catalogue-channel");
 
 const topic = "catalogue:kesari-oven";
-const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+// The Supabase client is fetched on demand, so wait for that import too.
+const flush = async () => {
+  await vi.dynamicImportSettled();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+};
+
+beforeEach(() => {
+  // The browser is idle at once (pageSettled has its own tests).
+  vi.stubGlobal("requestIdleCallback", (callback: () => void) => {
+    callback();
+    return 1;
+  });
+});
 
 afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   fake.setAuth.mockReset();
   fake.setAuth.mockImplementation(async () => {});
   fake.channels = [];
@@ -87,6 +101,33 @@ describe("subscribeToCatalogue", () => {
     await flush();
     expect(onConnection).toHaveBeenCalledWith(false);
     expect(fake.created).toHaveLength(0);
+  });
+
+  it("joins only after the page has loaded", async () => {
+    const state = vi
+      .spyOn(document, "readyState", "get")
+      .mockReturnValue("interactive");
+    subscribeToCatalogue(topic, { onChanged: vi.fn(), onConnection: vi.fn() });
+    await flush();
+    expect(fake.created).toHaveLength(0);
+
+    state.mockReturnValue("complete");
+    window.dispatchEvent(new Event("load"));
+    await flush();
+    expect(fake.created).toHaveLength(1);
+  });
+
+  it("offline, reports not connected and joins once the network is back", async () => {
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    const onConnection = vi.fn();
+    subscribeToCatalogue(topic, { onChanged: vi.fn(), onConnection });
+    await flush();
+    expect(onConnection.mock.calls).toEqual([[false]]);
+    expect(fake.created).toHaveLength(0);
+
+    window.dispatchEvent(new Event("online"));
+    await flush();
+    expect(fake.created).toHaveLength(1);
   });
 
   it("leaves a lingering channel of the same topic before joining", async () => {

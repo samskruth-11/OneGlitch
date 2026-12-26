@@ -1,7 +1,10 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useCartStore } from "@/features/cart/cart-store";
-import { bakeryProducts as products } from "@/features/cart/test-fixtures";
+import {
+  bakeryProducts as products,
+  idOf,
+} from "@/features/cart/test-fixtures";
 import { renderWithIntl } from "@/features/i18n/test-utils";
 import { Checkout } from "./checkout";
 
@@ -19,6 +22,9 @@ const {
   payWithRazorpay: vi.fn(),
 }));
 vi.mock("../server/place-order-action", () => ({ placeOrderAction }));
+vi.mock("@/features/payments/server/payment-outcome-action", () => ({
+  paymentOutcomeAction: vi.fn(async () => "pending"),
+}));
 vi.mock("@/features/payments/server/confirm-payment-action", () => ({
   confirmPaymentAction,
 }));
@@ -50,7 +56,7 @@ const renderCheckout = () =>
 describe("Checkout", () => {
   it("pays for this shop's saved cart as one order, then empties it", async () => {
     useCartStore.setState({
-      carts: { "kesari-oven": [{ slug: "ladi-pav", quantity: 3 }] },
+      carts: { "kesari-oven": [{ productId: idOf("ladi-pav"), quantity: 3 }] },
     });
     placeOrderAction.mockResolvedValue({
       ok: true,
@@ -113,7 +119,9 @@ describe("Checkout", () => {
         landmark: "",
         pinCode: "580021",
       },
-      lines: [{ slug: "ladi-pav", quantity: 3 }],
+      lines: [{ productId: idOf("ladi-pav"), quantity: 3 }],
+      shownTotalPaise: 12000,
+      acceptedQuote: null,
     });
     // The paid screen shows the address as it was saved: a line each.
     expect(screen.getByText(/^12, Sai Residency/)).toHaveTextContent(
@@ -124,13 +132,13 @@ describe("Checkout", () => {
 
   it("follows the cart: emptied elsewhere, it says so", () => {
     useCartStore.setState({
-      carts: { "kesari-oven": [{ slug: "ladi-pav", quantity: 1 }] },
+      carts: { "kesari-oven": [{ productId: idOf("ladi-pav"), quantity: 1 }] },
     });
     renderCheckout();
     expect(screen.getByRole("button", { name: "Pay ₹40" })).toBeVisible();
 
     act(() =>
-      useCartStore.getState().setQuantity("kesari-oven", "ladi-pav", 0),
+      useCartStore.getState().setQuantity("kesari-oven", idOf("ladi-pav"), 0),
     );
     expect(
       screen.getByRole("heading", { name: "Your cart is empty" }),

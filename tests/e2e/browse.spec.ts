@@ -20,10 +20,44 @@ test("the home page lists the shops and opens one", async ({ page }) => {
   await shops.getByRole("link", { name: SHOP.name }).click();
 
   await expect(page).toHaveURL(SHOP.path);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(SHOP.name);
+});
+
+// The header shows the app's name on every shop page, so the breadcrumb is
+// the way back up: product → category → shop → the home page's shops.
+test("the breadcrumb and the header lead back out of a shop", async ({
+  page,
+}) => {
+  await page.goto(PRODUCT.path);
+  const trail = page.getByRole("navigation", { name: "Breadcrumb" });
+  await expect(trail.getByRole("listitem")).toHaveText([
+    /All shops/,
+    new RegExp(SHOP.name),
+    new RegExp(CATEGORY.name),
+    PRODUCT.name,
+  ]);
+  const shopLink = trail.getByRole("link", { name: SHOP.name, exact: true });
+  await expectHydrated(shopLink);
+  await shopLink.click();
+  await expect(page).toHaveURL(SHOP.path);
+  // On its own page the shop ends the trail: plain text, not a link.
+  await expect(trail.getByRole("listitem").last()).toHaveText(SHOP.name);
+  await expect(trail.getByRole("link", { name: SHOP.name })).toHaveCount(0);
+
+  await trail.getByRole("link", { name: "All shops" }).click();
+  await expect(page).toHaveURL("/#shops");
   await expect(
-    page.getByRole("banner").getByRole("link", { name: SHOP.name }),
-  ).toBeVisible();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Products");
+    page.getByRole("region", { name: "Shops open now" }),
+  ).toBeInViewport();
+
+  // And the app's name in the shop's header goes home.
+  await page.goto(CATEGORY.path);
+  const home = page
+    .getByRole("banner")
+    .getByRole("link", { name: "OneGlitch" });
+  await expectHydrated(home);
+  await home.click();
+  await expect(page).toHaveURL("/");
 });
 
 test("the footer opens the legal pages, and each marks itself", async ({
@@ -129,7 +163,7 @@ test("a search doesn't follow the shopper back to the clean shop link", async ({
     .click();
   await expect(page).toHaveURL(CATEGORY.path);
   await page
-    .getByRole("banner")
+    .getByRole("navigation", { name: "Breadcrumb" })
     .getByRole("link", { name: SHOP.name, exact: true })
     .click();
 

@@ -13,6 +13,7 @@ import {
 } from "./checkout-schema";
 
 const PIN_MESSAGE = "Enter a 6-digit PIN code, like 580021.";
+const PAV = "11111111-1111-4111-8111-111111111111";
 
 const customer = {
   name: "Asha Kulkarni",
@@ -27,7 +28,9 @@ const request = {
   checkoutKey: "3b241101-e2bb-4255-8caf-4136c566a962",
   shop: "kesari-oven",
   customer,
-  lines: [{ slug: "ladi-pav", quantity: 2 }],
+  lines: [{ productId: PAV, quantity: 2 }],
+  shownTotalPaise: 8000,
+  acceptedQuote: null,
 };
 
 describe("normalizeIndianMobile", () => {
@@ -75,8 +78,39 @@ describe("addressFields", () => {
     expect(schema.parse({ ...rest, landmark: "   " }).landmark).toBe("");
   });
 
+  // Text pasted from a chat or a web page can carry characters nobody sees.
+  // Left in, a required line could hold nothing visible, and a null
+  // character makes the database refuse the whole order.
+  it("takes out hidden characters a paste can bring, and the null character", () => {
+    expect(
+      schema.parse({
+        house: "12,\u200B Sai\u0000 Residency",
+        street: "2nd\u00A0Cross,\u00AD Vidyanagar\u202E",
+        landmark: "\u200B\uFEFF",
+        pinCode: "580\u200B021",
+      }),
+    ).toEqual({ ...address, landmark: "" });
+  });
+
+  // Kannada, Hindi and other Indian scripts use the zero-width joiner and
+  // non-joiner inside words to choose how letters combine.
+  it("keeps the joiners Indian scripts need inside words", () => {
+    const house = "क्\u200Dष 12, ಕ್\u200Cಷ";
+    expect(schema.parse({ ...address, house }).house).toBe(house);
+  });
+
   it.each([
     ["no house", { house: "  " }, "Enter your flat or house number."],
+    [
+      "a house of only a zero-width space",
+      { house: "\u200B" },
+      "Enter your flat or house number.",
+    ],
+    [
+      "a street of only joiners, which show nothing on their own",
+      { street: "\u200D\u200C\u200D" },
+      "Enter your street and area.",
+    ],
     [
       "a house over 100",
       { house: "a".repeat(101) },
@@ -195,6 +229,11 @@ describe("customerSchema", () => {
   it.each([
     ["an empty name", { name: "   " }, "Enter your name."],
     [
+      "a name of only hidden characters",
+      { name: "\u200B\u2060" },
+      "Enter your name.",
+    ],
+    [
       "a name over 100",
       { name: "a".repeat(101) },
       "Use at most 100 characters.",
@@ -268,33 +307,47 @@ describe("checkoutRequestSchema", () => {
     const parsed = checkoutRequestSchema.parse({
       ...request,
       total: 1,
-      lines: [{ slug: "ladi-pav", quantity: 2, pricePaise: 1 }],
+      lines: [{ productId: PAV, quantity: 2, pricePaise: 1 }],
     });
     expect(parsed).not.toHaveProperty("total");
-    expect(parsed.lines[0]).toEqual({ slug: "ladi-pav", quantity: 2 });
+    expect(parsed.lines[0]).toEqual({ productId: PAV, quantity: 2 });
+  });
+
+  it("takes a quote the shopper accepted: an order id", () => {
+    const quote = "8b1f7c56-3c1e-4d8a-9a51-2f4b0c9d1e23";
+    expect(
+      checkoutRequestSchema.parse({ ...request, acceptedQuote: quote })
+        .acceptedQuote,
+    ).toBe(quote);
   });
 
   it.each([
     ["an empty cart", { lines: [] }],
-    ["a quantity of 0", { lines: [{ slug: "ladi-pav", quantity: 0 }] }],
+    ["a quantity of 0", { lines: [{ productId: PAV, quantity: 0 }] }],
     [
       "a quantity over the cart's limit",
-      { lines: [{ slug: "ladi-pav", quantity: MAX_QUANTITY + 1 }] },
+      { lines: [{ productId: PAV, quantity: MAX_QUANTITY + 1 }] },
     ],
-    ["half a loaf", { lines: [{ slug: "ladi-pav", quantity: 1.5 }] }],
+    ["half a loaf", { lines: [{ productId: PAV, quantity: 1.5 }] }],
+    // Products are named by id, never by slug (a slug can change hands).
+    ["a product by slug", { lines: [{ slug: "ladi-pav", quantity: 1 }] }],
     [
-      "a malformed product slug",
-      { lines: [{ slug: "Ladi Pav", quantity: 1 }] },
+      "a product id that isn't a UUID",
+      { lines: [{ productId: "ladi-pav", quantity: 1 }] },
     ],
     ["a malformed shop slug", { shop: "../admin" }],
     ["no checkout key", { checkoutKey: undefined }],
     ["a checkout key that isn't a UUID", { checkoutKey: "order-1" }],
+    ["no total shown", { shownTotalPaise: undefined }],
+    ["a total that isn't whole paise", { shownTotalPaise: 10.5 }],
+    ["a quote that isn't an order id", { acceptedQuote: "ok" }],
+    ["no quote field at all", { acceptedQuote: undefined }],
     [
       "the same product twice",
       {
         lines: [
-          { slug: "ladi-pav", quantity: 1 },
-          { slug: "ladi-pav", quantity: 2 },
+          { productId: PAV, quantity: 1 },
+          { productId: PAV, quantity: 2 },
         ],
       },
     ],
@@ -302,7 +355,7 @@ describe("checkoutRequestSchema", () => {
       "too many lines",
       {
         lines: Array.from({ length: MAX_ORDER_LINES + 1 }, (_, i) => ({
-          slug: `p-${i}`,
+          productId: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
           quantity: 1,
         })),
       },

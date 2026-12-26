@@ -1,18 +1,17 @@
 // The shop page's loading state. Next.js wraps page.tsx in a Suspense
 // boundary with this as the fallback, inside the shop layout, so the header
-// (name, cart) shows at once and only the product grid waits.
+// (the app's name, the cart) shows at once and only the page's own content
+// waits: the breadcrumb, the shop's name and the product grid.
 //
-// Today the page is static, so this shows only on a slow client-side
-// navigation; from Step 22 the grid streams in from the database behind it.
-import { useTranslations } from "next-intl";
+// The page is static for every listed shop, so this shows only on a slow
+// client-side navigation, or for a shop added after the build.
 import { ProductGridSkeleton } from "@/features/catalog/components/product-grid-skeleton";
+import { ShopIntroSkeleton } from "@/features/catalog/components/shop-intro";
 
 export default function ShopLoading() {
-  const t = useTranslations("Shop");
-
   return (
     <>
-      <h1 className="font-display text-display-md">{t("productsHeading")}</h1>
+      <ShopIntroSkeleton />
       <ProductGridSkeleton className="mt-6" />
     </>
   );

@@ -1,11 +1,12 @@
-# CI: every push to main and every pull request must pass these checks.
+# CI: every pull request, and every push to main (where pull requests are
+# merged) and live (what the site runs), must pass these checks.
 # Two jobs run side by side: `checks` (audit, format, lint, types, unit
 # tests, build, Storybook and its story tests) and `e2e` (Playwright).
 name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, live]
   pull_request:
 
 # Least privilege: this workflow only reads the code.
@@ -96,4 +97,37 @@ jobs:
         with:
           name: playwright-report
           path: playwright-report/
+          retention-days: 14
+
+  # Speed and accessibility budgets (lighthouserc.mjs): fails when a page is
+  # slower or less accessible than SPEC §8 allows. A job of its own, so it
+  # measures on a machine that's doing nothing else.
+  lighthouse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NEXT_PUBLIC_SITE_URL: http://localhost:3000
+      NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+          cache: npm
+
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run lighthouse
+
+      # The reports, passed or failed: Summary → Artifacts on the run's page.
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: lighthouse-reports
+          path: .lighthouseci/reports/
+          include-hidden-files: true
           retention-days: 14

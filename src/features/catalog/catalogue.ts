@@ -25,6 +25,9 @@ export type OptionalText = z.infer<typeof optionalTextSchema>;
 export type Category = { slug: string; name: LocalizedText; sort: number };
 
 export type CatalogueProduct = {
+  /** The product's database id: what a cart and an order hold. */
+  id: string;
+  /** Its web address name (can change; never used to identify it in a cart). */
   slug: string;
   name: LocalizedText;
   description: OptionalText;

@@ -37,7 +37,12 @@ import {
 import { useMemo, useState } from "react";
 import { useCartStore } from "../cart-store";
 import { cartView, type CartProduct } from "../cart-view";
-import { useCartCount, useCartFeedback, useCartLines } from "../use-cart";
+import {
+  useAdoptLegacyCart,
+  useCartCount,
+  useCartFeedback,
+  useCartLines,
+} from "../use-cart";
 import { CartButton } from "./cart-button";
 import { CartLines } from "./cart-lines";
 
@@ -64,6 +69,7 @@ export function CartSheet({
   const count = useCartCount(shopSlug);
   const { bumps, message } = useCartFeedback(shopSlug);
   const lines = useCartLines(shopSlug);
+  useAdoptLegacyCart(shopSlug, products);
   const view = useMemo(() => cartView(lines, products), [lines, products]);
   // Controlled, so the checkout link can close the sheet. (SheetClose would
   // put its type="button" on the <a>, which isn't valid on a link.)
@@ -86,8 +92,10 @@ export function CartSheet({
           <>
             <CartLines
               view={view}
-              onQuantity={(slug, quantity) =>
-                useCartStore.getState().setQuantity(shopSlug, slug, quantity)
+              onQuantity={(productId, quantity) =>
+                useCartStore
+                  .getState()
+                  .setQuantity(shopSlug, productId, quantity)
               }
             />
             {view.orderableCount > 0 && (
