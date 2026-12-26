@@ -36,7 +36,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          # Reads engines.node (24.x): one Node version for the PC, Vercel and CI.
+          # Reads engines.node (26.x): one Node version for the PC, Vercel and CI.
           node-version-file: package.json
           cache: npm
 

@@ -129,7 +129,7 @@ Every pull request runs three jobs in CI:
 Database checks (permissions, Row Level Security, the order and payment functions) run on the real schema with `npm run db:trial`, by hand with every migration: CI holds no database secret.
 
 ## Run it locally
-Needs Node 24 and npm.
+Needs Node 26 and npm.
 
 ```bash
 npm ci

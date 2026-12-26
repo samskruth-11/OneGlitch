@@ -70,12 +70,20 @@ type CartState = {
 };
 
 /**
- * localStorage whose writes never throw. Reading `localStorage` itself
- * still throws where there is none (on the server, or blocked): persist
- * then does without storage, and leaves the store without its `persist`
- * API (the last lines of this file check for it).
+ * localStorage whose writes never throw. Where there is none this throws
+ * (on the server, by the check below; in a browser that blocks storage, by
+ * reading `localStorage`): persist then does without storage, and leaves
+ * the store without its `persist` API (the last lines of this file check
+ * for it).
  */
 function quietStorage(): StateStorage {
+  // The server has no browser storage. The name alone no longer says so:
+  // on Node 26 `localStorage` exists there too, reads as undefined and
+  // prints a warning in every server process (older versions threw). So
+  // ask for the browser first.
+  if (typeof window === "undefined") {
+    throw new Error("No browser storage on the server");
+  }
   const storage = localStorage;
   return {
     getItem: (name) => storage.getItem(name),
